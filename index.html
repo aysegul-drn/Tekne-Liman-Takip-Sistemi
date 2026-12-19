@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartPort IoT - Web Kontrol ve Radar Paneli</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #07111f;
+      color: #e2e8f0;
+    }
+    .glass-card {
+      background: rgba(15, 29, 50, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.55);
+    }
+    .radar-sweep {
+      transform-origin: 120px 120px;
+      animation: radarSpin 4s linear infinite;
+    }
+    @keyframes radarSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <header class="border-b border-sky-500/20 bg-[#0b192c]/95 sticky top-0 z-40 backdrop-blur">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-300 font-bold text-lg">
+          ⚓
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-white leading-tight">SmartPort IoT</h1>
+          <p class="text-xs text-slate-400">Akıllı Liman Radar &amp; Kontrol Paneli</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="connBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-400/30">
+          <span id="connDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="connText">Simülasyon Modu</span>
+        </span>
+        <button id="btnConnectSerial" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition cursor-pointer">
+          Arduino Bağlan (USB/COM)
+        </button>
+      </div>
+    </div>
+
+    <nav class="max-w-6xl mx-auto px-4 flex gap-2 overflow-x-auto pb-2.5">
+      <button type="button" data-tab="radar" class="tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-sky-500 text-slate-950 transition whitespace-nowrap cursor-pointer">
+        1. Canlı Radar &amp; Giriş
+      </button>
+      <button type="button" data-tab="map" class="tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition whitespace-nowrap cursor-pointer">
+        2. Liman Haritası (A1–Z5)
+      </button>
+      <button type="button" data-tab="sensors" class="tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition whitespace-nowrap cursor-pointer">
+        3. Sensörler &amp; Donanım
+      </button>
+    </nav>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-5">
+    <section id="tab-radar" class="tab-panel grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-5 flex flex-col gap-4">
+        <div class="glass-card rounded-2xl p-4 flex flex-col items-center">
+          <div class="w-full flex items-center justify-between mb-3">
+            <h2 class="text-sm font-semibold text-white">Canlı Liman Radarı (HC-SR04)</h2>
+            <span id="radarDistanceBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+              32 cm
+            </span>
+          </div>
+
+          <div class="relative w-60 h-60 flex items-center justify-center my-1">
+            <svg viewBox="0 0 240 240" class="w-full h-full">
+              <defs>
+                <radialGradient id="radarBg" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#0f2d4a" />
+                  <stop offset="100%" stop-color="#071426" />
+                </radialGradient>
+              </defs>
+              <circle cx="120" cy="120" r="112" fill="url(#radarBg)" stroke="#1e40af" stroke-width="1.5" />
+              <circle cx="120" cy="120" r="80" fill="none" stroke="#1e3a8a" stroke-dasharray="4 4" />
+              <circle cx="120" cy="120" r="48" fill="none" stroke="#1e3a8a" stroke-dasharray="4 4" />
+              <circle cx="120" cy="120" r="18" fill="none" stroke="#ef4444" stroke-opacity="0.5" />
+              <line x1="120" y1="8" x2="120" y2="232" stroke="#1e3a8a" stroke-width="1" />
+              <line x1="8" y1="120" x2="232" y2="120" stroke="#1e3a8a" stroke-width="1" />
+              <g class="radar-sweep">
+                <path d="M120,120 L120,8 A112,112 0 0,1 185,29 Z" fill="#38bdf8" fill-opacity="0.14" />
+                <line x1="120" y1="120" x2="120" y2="8" stroke="#38bdf8" stroke-width="2" />
+              </g>
+              <circle cx="120" cy="120" r="5" fill="#38bdf8" />
+              <circle id="radarBoatDot" cx="120" cy="52" r="7" fill="#10b981" stroke="#ffffff" stroke-width="2" />
+            </svg>
+          </div>
+
+          <div class="w-full grid grid-cols-3 gap-2 mt-2">
+            <div id="ledGreenBox" class="rounded-xl p-2 text-center border border-emerald-500/40 bg-emerald-500/20">
+              <div class="w-3.5 h-3.5 rounded-full bg-emerald-400 mx-auto mb-1 shadow-[0_0_10px_#34d399]"></div>
+              <div class="text-[11px] font-semibold text-emerald-200">Yeşil (Güvenli)</div>
+            </div>
+            <div id="ledYellowBox" class="rounded-xl p-2 text-center border border-slate-700 bg-slate-800/40 opacity-50">
+              <div class="w-3.5 h-3.5 rounded-full bg-amber-400 mx-auto mb-1"></div>
+              <div class="text-[11px] font-semibold text-amber-200">Sarı (Az Ses)</div>
+            </div>
+            <div id="ledRedBox" class="rounded-xl p-2 text-center border border-slate-700 bg-slate-800/40 opacity-50">
+              <div class="w-3.5 h-3.5 rounded-full bg-rose-500 mx-auto mb-1"></div>
+              <div class="text-[11px] font-semibold text-rose-200">Kırmızı (Alarm)</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-sky-300">Demo Simülasyon Kontrolü</span>
+            <button id="btnAudioToggle" type="button" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 cursor-pointer">
+              Tarayıcı Buzzer Sesi: Kapalı
+            </button>
+          </div>
+          <label for="simDistance" class="block text-xs text-slate-300 mb-1">
+            Tekne İskele Mesafesi: <strong id="simDistanceLabel" class="text-white">32 cm</strong>
+          </label>
+          <input id="simDistance" type="range" min="5" max="45" value="32" class="w-full accent-sky-400 cursor-pointer" />
+          <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+            <span>5 cm (Tehlike)</span>
+            <span>20 cm (Sarı)</span>
+            <span>45 cm (Uzak)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 flex flex-col gap-4">
+        <div class="glass-card rounded-2xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 class="text-sm font-semibold text-white">Telsiz &amp; Kayıtlı Tekne Giriş Kontrolü</h2>
+            <span id="boatRegBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+              Kayıtlı Tekne: Hızlı Onay
+            </span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <div class="sm:col-span-5">
+              <label for="boatNameInput" class="block text-[11px] text-slate-400 mb-1">Gelen Tekne / Yat Adı</label>
+              <input id="boatNameInput" type="text" value="POSEIDON-3" class="w-full px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
+            </div>
+            <div class="sm:col-span-4">
+              <label for="registeredSelect" class="block text-[11px] text-slate-400 mb-1">Kayıtlı Filo Seçimi</label>
+              <select id="registeredSelect" class="w-full px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400">
+                <option value="POSEIDON-3">POSEIDON-3 (Kayıtlı)</option>
+                <option value="MARMARA-1">MARMARA-1 (Kayıtlı)</option>
+                <option value="KAPTAN-07">KAPTAN-07 (Kayıtlı)</option>
+                <option value="MISAFIR-99">MISAFIR-99 (Yeni)</option>
+              </select>
+            </div>
+            <div class="sm:col-span-3 flex items-end">
+              <button id="btnApproveEntry" type="button" class="w-full py-2 px-3 rounded-lg text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition cursor-pointer">
+                İzin Onayla &amp; Yer Ata
+              </button>
+            </div>
+          </div>
+          <p id="assignedSlotInfo" class="text-xs text-sky-300 mt-2.5">
+            Atanan Bağlama Yeri: <strong id="assignedSlotLabel" class="text-white">C2</strong> (Otomatik en uygun boş yer)
+          </p>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4 flex-1">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-semibold text-white">Tekne Giriş &amp; Yanaşma Akışı (7 Adım)</h2>
+            <button id="btnResetFlow" type="button" class="text-xs text-sky-400 hover:text-sky-300 underline cursor-pointer">
+              Akışı Sıfırla
+            </button>
+          </div>
+          <div id="stepsList" class="space-y-2"></div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4 pt-3 border-t border-slate-700/60">
+            <button id="btnCompleteDock" type="button" class="py-2.5 px-3 rounded-xl text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/40 transition cursor-pointer">
+              ✓ Güvenli Şekilde Limana Bağlandı
+            </button>
+            <button id="btnEmergencyAction" type="button" class="py-2.5 px-3 rounded-xl text-xs font-bold bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-400/40 transition cursor-pointer">
+              ⚠ Acil Müdahale Et! (Bariyeri Kapat)
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-map" class="tab-panel hidden flex flex-col gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="glass-card rounded-2xl p-4 flex items-center justify-between">
+          <div>
+            <div class="text-xs text-slate-400">Limandaki Toplam Tekne</div>
+            <div id="totalOccupiedCount" class="text-2xl font-bold text-white mt-0.5">0</div>
+          </div>
+          <span class="text-2xl">⛵</span>
+        </div>
+        <div class="glass-card rounded-2xl p-4 flex items-center justify-between">
+          <div>
+            <div class="text-xs text-slate-400">Toplam Boş Yer (A1–Z5)</div>
+            <div id="totalFreeCount" class="text-2xl font-bold text-emerald-400 mt-0.5">130</div>
+          </div>
+          <span class="text-2xl">🟩</span>
+        </div>
+        <div class="glass-card rounded-2xl p-4 flex items-center justify-between">
+          <div>
+            <div class="text-xs text-slate-400">Atanan / Bekleyen</div>
+            <div id="totalAssignedCount" class="text-2xl font-bold text-sky-400 mt-0.5">1</div>
+          </div>
+          <span class="text-2xl">📍</span>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-semibold text-white">Bölge Seçimi (A – Z, Her Bölgede 1–5)</h2>
+          <div class="flex items-center gap-3 text-[11px] text-slate-300">
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Dolu</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span> Atandı</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> Boş</span>
+          </div>
+        </div>
+        <div id="alphabetBar" class="flex flex-wrap gap-1.5 mb-4"></div>
+
+        <h3 id="zoneHeading" class="text-xs font-semibold text-sky-300 mb-2.5">C Bölgesi Bağlama Noktaları (Tıklayarak Durum Değiştir)</h3>
+        <div id="zoneSlotsGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-3"></div>
+
+        <!-- İskele Kuşbakışı Park Haritası -->
+        <div class="mt-5 pt-4 border-t border-slate-700/60">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 id="pierMapHeading" class="text-sm font-semibold text-white">İskele C Kuşbakışı Haritası</h3>
+            <span class="text-[11px] text-slate-400">Park alanına tıklayarak tekne durumunu güncelleyebilirsin</span>
+          </div>
+          <div id="pierMapContainer" class="relative w-full rounded-2xl overflow-hidden border border-sky-500/25 bg-[#071a30] p-3 sm:p-5">
+            <!-- JS tarafından dinamik SVG iskele haritası render edilir -->
+          </div>
+          <div class="flex flex-wrap items-center gap-4 mt-3 text-xs text-slate-300">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Kırmızı: Dolu</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span> Mavi: Atandı</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> Yeşil: Boş</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-sensors" class="tab-panel hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-7 flex flex-col gap-4">
+        <div class="glass-card rounded-2xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 class="text-sm font-semibold text-white">DHT11 Sıcaklık &amp; Nem Canlı Grafiği</h2>
+            <div class="flex gap-3 text-xs font-bold">
+              <span class="text-sky-300">Sıcaklık: <span id="tempValue">24.5°C</span></span>
+              <span class="text-emerald-300">Nem: <span id="humValue">%62</span></span>
+            </div>
+          </div>
+          <div class="relative h-56">
+            <canvas id="dhtChart"></canvas>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-sm font-semibold text-white">LDR Ortam Işığı Sensörü</h2>
+            <span id="ldrBadge" class="text-xs font-bold text-amber-300">%78 Aydınlık (Gündüz)</span>
+          </div>
+          <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden">
+            <div id="ldrBar" class="h-full bg-amber-400 transition-all duration-300" style="width: 78%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 flex flex-col gap-4">
+        <div class="glass-card rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-sm font-semibold text-white">Deniz Feneri Kontrolü (D9)</h2>
+              <p id="lighthouseStatusText" class="text-xs text-slate-400 mt-0.5">Mod: Otomatik (LDR)</p>
+            </div>
+            <span id="lighthouseStatePill" class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-700 text-slate-300">KAPALI</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-fener="FA" class="fener-btn py-2 rounded-lg text-xs font-semibold bg-sky-500 text-slate-950 cursor-pointer">Otomatik</button>
+            <button type="button" data-fener="F1" class="fener-btn py-2 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer">Aç</button>
+            <button type="button" data-fener="F0" class="fener-btn py-2 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer">Kapat</button>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-sm font-semibold text-white">İskele Bariyeri (SG90 Servo - D5)</h2>
+            <span id="servoAngleBadge" class="text-xs font-bold text-sky-300">0° (Kapalı)</span>
+          </div>
+          <input id="servoSlider" type="range" min="0" max="90" value="0" class="w-full accent-sky-400 cursor-pointer mb-3" />
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnBarrierOpen" type="button" class="py-2 rounded-lg text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/30 cursor-pointer">Bariyeri Aç (90°)</button>
+            <button id="btnBarrierClose" type="button" class="py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 cursor-pointer">Bariyeri Kapat (0°)</button>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4 border-rose-500/30">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-sm font-semibold text-white">Buzzer Sesli İkaz (D10)</h2>
+              <p id="buzzerStatusText" class="text-xs text-slate-400 mt-0.5">Sarıda yavaş, kırmızıda hızlı ikaz</p>
+            </div>
+          </div>
+          <button id="btnMuteBuzzer" type="button" class="w-full py-2.5 rounded-xl text-xs font-bold bg-rose-500 hover:bg-rose-400 text-white transition cursor-pointer">
+            🔇 ACİL BUZZER SUSTUR
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+    const registeredBoats = ['POSEIDON-3', 'MARMARA-1', 'KAPTAN-07'];
+
+    function createInitialSlots() {
+      const slots = {};
+      LETTERS.forEach(l => {
+        for (let i = 1; i <= 5; i++) {
+          slots[`${l}${i}`] = { status: 'free', boat: '' };
+        }
+      });
+      const presetOccupied = ['A1', 'A3', 'B2', 'B4', 'C1', 'C4', 'D2', 'E5'];
+      presetOccupied.forEach((id, idx) => {
+        slots[id] = { status: 'occupied', boat: `TEKNE-${10 + idx}` };
+      });
+      slots['C2'] = { status: 'assigned', boat: 'POSEIDON-3' };
+      return slots;
+    }
+
+    let state = {
+      activeTab: 'radar',
+      selectedLetter: 'C',
+      distance: 32,
+      temp: 24.5,
+      hum: 62,
+      ldr: 78,
+      fenerMode: 'FA',
+      fenerOn: false,
+      servoAngle: 0,
+      buzzerMuted: false,
+      audioEnabled: false,
+      incomingBoat: 'POSEIDON-3',
+      entryApproved: true,
+      assignedSlot: 'C2',
+      dockResult: null,
+      slots: createInitialSlots(),
+      serialPort: null,
+      serialWriter: null
+    };
+
+    try {
+      const savedSlots = localStorage.getItem('smartport_slots_v1');
+      if (savedSlots) {
+        const parsed = JSON.parse(savedSlots);
+        if (parsed && parsed.A1) state.slots = parsed;
+      }
+    } catch (e) {}
+
+    function saveSlots() {
+      try {
+        localStorage.setItem('smartport_slots_v1', JSON.stringify(state.slots));
+      } catch (e) {}
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function zoneOf(d) {
+      if (d < 15) return 'KIRMIZI';
+      if (d <= 25) return 'SARI';
+      return 'YESIL';
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        info: 'bg-sky-950/95 border-sky-400/50 text-sky-100',
+        success: 'bg-emerald-950/95 border-emerald-400/50 text-emerald-100',
+        warn: 'bg-amber-950/95 border-amber-400/50 text-amber-100',
+        danger: 'bg-rose-950/95 border-rose-500/60 text-rose-100'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-lg transition-all ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    let audioCtx = null;
+    let beepTimer = null;
+
+    function playBeep(freq, durationMs) {
+      if (!state.audioEnabled || state.buzzerMuted) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.value = freq;
+        gain.gain.value = 0.04;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        setTimeout(() => osc.stop(), durationMs);
+      } catch (e) {}
+    }
+
+    function updateBuzzerLoop() {
+      if (beepTimer) {
+        clearInterval(beepTimer);
+        beepTimer = null;
+      }
+      if (!state.audioEnabled || state.buzzerMuted) return;
+
+      const zone = zoneOf(state.distance);
+      if (zone === 'SARI') {
+        beepTimer = setInterval(() => playBeep(850, 90), 650);
+      } else if (zone === 'KIRMIZI') {
+        beepTimer = setInterval(() => playBeep(1900, 110), 200);
+      }
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        state.activeTab = target;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          const active = b.dataset.tab === target;
+          b.className = `tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer ${
+            active ? 'bg-sky-500 text-slate-950' : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
+          }`;
+        });
+        document.querySelectorAll('.tab-panel').forEach(p => {
+          p.classList.toggle('hidden', p.id !== `tab-${target}`);
+        });
+      });
+    });
+
+    async function sendArduinoCommand(cmd) {
+      if (state.serialWriter) {
+        try {
+          const encoder = new TextEncoder();
+          await state.serialWriter.write(encoder.encode(cmd + '\n'));
+        } catch (e) {
+          showToast('Arduino komut gönderimi başarısız.', 'danger');
+        }
+      }
+    }
+
+    function setConnectionBadge(connected) {
+      document.getElementById('connBadge').className = connected
+        ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+        : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-400/30';
+      document.getElementById('connDot').className = connected
+        ? 'w-2 h-2 rounded-full bg-emerald-400'
+        : 'w-2 h-2 rounded-full bg-amber-400';
+      document.getElementById('connText').textContent = connected ? 'Arduino Bağlı (USB)' : 'Simülasyon Modu';
+    }
+
+    function handleArduinoLine(line) {
+      // Arduino paketi: mesafe,sicaklik,nem,isikYuzde,fener(0/1),bolge
+      const parts = line.trim().split(',');
+      if (parts.length < 6) return;
+      const d = parseInt(parts[0], 10);
+      const t = parseFloat(parts[1]);
+      const h = parseInt(parts[2], 10);
+      const l = parseInt(parts[3], 10);
+      const f = parseInt(parts[4], 10) === 1;
+
+      const prevZone = zoneOf(state.distance);
+      if (!isNaN(d)) {
+        state.distance = d;
+        document.getElementById('simDistance').value = Math.max(5, Math.min(45, d));
+      }
+      if (!isNaN(t)) state.temp = t;
+      if (!isNaN(h)) state.hum = h;
+      if (!isNaN(l)) state.ldr = l;
+      state.fenerOn = f;
+
+      pushChartPoint();
+      renderAll();
+      if (zoneOf(state.distance) !== prevZone) updateBuzzerLoop();
+    }
+
+    document.getElementById('btnConnectSerial').addEventListener('click', async () => {
+      if (!('serial' in navigator)) {
+        showToast('Tarayıcınız Web Serial desteklemiyor (PC Chrome/Edge kullanın). Simülasyon modu aktif.', 'warn');
+        return;
+      }
+      if (state.serialPort) {
+        showToast('Arduino zaten bağlı.', 'info');
+        return;
+      }
+      try {
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 9600 });
+        state.serialPort = port;
+        state.serialWriter = port.writable.getWriter();
+
+        setConnectionBadge(true);
+        showToast('Arduino UNO bağlantısı kuruldu!', 'success');
+
+        const decoder = new TextDecoderStream();
+        port.readable.pipeTo(decoder.writable).catch(() => {});
+        const reader = decoder.readable.getReader();
+        let buffer = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += value;
+          const lines = buffer.split('\n');
+          buffer = lines.pop();
+          lines.forEach(handleArduinoLine);
+        }
+      } catch (err) {
+        showToast(state.serialPort ? 'Arduino bağlantısı koptu.' : 'Bağlantı iptal edildi veya port açılamadı.', 'warn');
+      }
+      state.serialPort = null;
+      state.serialWriter = null;
+      setConnectionBadge(false);
+    });
+
+    let lastZoneNotified = '';
+
+    function renderRadarAndSteps() {
+      const d = state.distance;
+      document.getElementById('simDistanceLabel').textContent = `${d} cm`;
+      document.getElementById('radarDistanceBadge').textContent = `${d} cm`;
+
+      const clamped = Math.max(5, Math.min(45, d));
+      const radius = ((clamped - 5) / 40) * 85 + 18;
+      const dot = document.getElementById('radarBoatDot');
+      dot.setAttribute('cy', String(120 - radius));
+
+      const zone = zoneOf(d);
+
+      if (zone !== lastZoneNotified) {
+        lastZoneNotified = zone;
+        if (zone === 'SARI') showToast('Tekne yaklaşıyor (Sarı Işık - Az Ses)', 'warn');
+        if (zone === 'KIRMIZI') showToast('UYARI: Tehlikeli Mesafe! (Kırmızı Işık - Alarm)', 'danger');
+      }
+
+      const dotColor = zone === 'KIRMIZI' ? '#f43f5e' : (zone === 'SARI' ? '#fbbf24' : '#10b981');
+      dot.setAttribute('fill', dotColor);
+
+      const badge = document.getElementById('radarDistanceBadge');
+      badge.className = `px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+        zone === 'KIRMIZI' ? 'bg-rose-500/20 text-rose-300 border-rose-400/40' :
+        zone === 'SARI' ? 'bg-amber-500/20 text-amber-300 border-amber-400/40' :
+        'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+      }`;
+
+      document.getElementById('ledGreenBox').className = `rounded-xl p-2 text-center border ${
+        zone === 'YESIL' ? 'border-emerald-500/50 bg-emerald-500/20 opacity-100' : 'border-slate-700 bg-slate-800/40 opacity-40'
+      }`;
+      document.getElementById('ledYellowBox').className = `rounded-xl p-2 text-center border ${
+        zone === 'SARI' ? 'border-amber-500/50 bg-amber-500/20 opacity-100' : 'border-slate-700 bg-slate-800/40 opacity-40'
+      }`;
+      document.getElementById('ledRedBox').className = `rounded-xl p-2 text-center border ${
+        zone === 'KIRMIZI' ? 'border-rose-500/50 bg-rose-500/20 opacity-100' : 'border-slate-700 bg-slate-800/40 opacity-40'
+      }`;
+
+      const isReg = registeredBoats.includes(state.incomingBoat.trim().toUpperCase());
+      const regBadge = document.getElementById('boatRegBadge');
+      if (isReg) {
+        regBadge.textContent = 'Kayıtlı Tekne: Hızlı Onay (Telsiz)';
+        regBadge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+      } else {
+        regBadge.textContent = 'Yeni Tekne: Telsiz İzni Gerekli';
+        regBadge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/30';
+      }
+      document.getElementById('assignedSlotLabel').textContent = state.assignedSlot || 'Bekleniyor';
+
+      const steps = [
+        { num: 1, title: 'Tekne limana yaklaştı', done: d <= 40, badge: d <= 40 ? 'Algılandı' : 'Bekleniyor', color: 'emerald' },
+        { num: 2, title: 'Giriş yapmak için izin aşamaları onaylandı', done: state.entryApproved, badge: state.entryApproved ? (isReg ? 'Hızlı Onay' : 'Onaylandı') : 'Onay Bekliyor', color: 'emerald' },
+        { num: 3, title: state.assignedSlot ? `${state.assignedSlot} bölgesine uygun tekne/yat atandı` : 'Bağlama yeri ataması bekleniyor', done: !!state.assignedSlot, badge: state.assignedSlot || '-', color: 'sky' },
+        { num: 4, title: 'Güvenli uzaklıkta (Yeşil Işık)', done: zone === 'YESIL' || zone === 'SARI' || zone === 'KIRMIZI', active: zone === 'YESIL', badge: 'Yeşil LED', color: 'emerald' },
+        { num: 5, title: 'Yaklaşıyor (Sarı Işık - Az Ses)', done: zone === 'SARI' || zone === 'KIRMIZI', active: zone === 'SARI', badge: 'Sarı LED', color: 'amber' },
+        { num: 6, title: 'Tehlikeli mesafede (Kırmızı Işık - Yüksek Ses)', done: zone === 'KIRMIZI', active: zone === 'KIRMIZI', badge: 'Kırmızı LED', color: 'rose' },
+        {
+          num: 7,
+          title: state.dockResult === 'docked'
+            ? 'Güvenli şekilde tekne/yat limana bağlandı'
+            : (state.dockResult === 'emergency' ? 'ACİL MÜDAHALE AKTİF! Bariyer kapatıldı' : 'Limana bağlanma / Acil müdahale bekleniyor'),
+          done: !!state.dockResult,
+          active: !!state.dockResult,
+          badge: state.dockResult === 'docked' ? 'Bağlandı' : (state.dockResult === 'emergency' ? 'Acil Durum' : 'Bekliyor'),
+          color: state.dockResult === 'emergency' ? 'rose' : 'emerald'
+        }
+      ];
+
+      const listEl = document.getElementById('stepsList');
+      listEl.innerHTML = steps.map(s => {
+        const pillMap = {
+          emerald: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30',
+          sky: 'bg-sky-500/20 text-sky-300 border-sky-400/30',
+          amber: 'bg-amber-500/20 text-amber-300 border-amber-400/30',
+          rose: 'bg-rose-500/20 text-rose-300 border-rose-400/30'
+        };
+        const activeRing = s.active ? 'border-sky-400/60 bg-slate-800/90' : 'border-slate-700/60 bg-slate-900/50';
+        const opacity = s.done || s.active ? 'opacity-100' : 'opacity-50';
+        return `
+          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${activeRing} ${opacity}">
+            <div class="flex items-center gap-2.5">
+              <span class="w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center ${s.done ? 'bg-sky-500 text-slate-950' : 'bg-slate-700 text-slate-300'}">
+                ${s.num}
+              </span>
+              <span class="text-xs font-medium text-slate-100">${s.title}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap ${pillMap[s.color]}">
+              ${s.badge}
+            </span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderMap() {
+      let occupied = 0, free = 0, assigned = 0;
+      Object.values(state.slots).forEach(s => {
+        if (s.status === 'occupied') occupied++;
+        else if (s.status === 'assigned') assigned++;
+        else free++;
+      });
+      document.getElementById('totalOccupiedCount').textContent = occupied;
+      document.getElementById('totalFreeCount').textContent = free;
+      document.getElementById('totalAssignedCount').textContent = assigned;
+
+      const alphaBar = document.getElementById('alphabetBar');
+      alphaBar.innerHTML = LETTERS.map(l => {
+        const isSel = l === state.selectedLetter;
+        return `<button type="button" data-letter="${l}" class="letter-btn w-8 h-8 rounded-lg text-xs font-bold transition cursor-pointer ${
+          isSel ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+        }">${l}</button>`;
+      }).join('');
+
+      alphaBar.querySelectorAll('.letter-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          state.selectedLetter = b.dataset.letter;
+          renderMap();
+        });
+      });
+
+      document.getElementById('zoneHeading').textContent = `${state.selectedLetter} Bölgesi Bağlama Noktaları (${state.selectedLetter}1–${state.selectedLetter}5, Tıklayarak Durum Değiştir)`;
+
+      function toggleSlotStatus(id) {
+        const cur = state.slots[id];
+        if (cur.status === 'free') {
+          state.slots[id] = { status: 'occupied', boat: state.incomingBoat || 'TEKNE' };
+        } else if (cur.status === 'occupied') {
+          state.slots[id] = { status: 'assigned', boat: state.incomingBoat || 'REZERVE' };
+        } else {
+          state.slots[id] = { status: 'free', boat: '' };
+        }
+        saveSlots();
+        renderMap();
+      }
+
+      const grid = document.getElementById('zoneSlotsGrid');
+      const items = [1, 2, 3, 4, 5].map(num => {
+        const id = `${state.selectedLetter}${num}`;
+        const slot = state.slots[id];
+        const cfg = slot.status === 'occupied'
+          ? { border: 'border-rose-500/50 bg-rose-500/15', badge: 'bg-rose-500/25 text-rose-200', label: 'Dolu', color: '#f43f5e' }
+          : slot.status === 'assigned'
+          ? { border: 'border-sky-400/60 bg-sky-500/20', badge: 'bg-sky-500/25 text-sky-200', label: 'Atandı', color: '#38bdf8' }
+          : { border: 'border-emerald-500/40 bg-emerald-500/15', badge: 'bg-emerald-500/25 text-emerald-200', label: 'Boş', color: '#34d399' };
+
+        const iconSvg = slot.status === 'free'
+          ? `<svg viewBox="0 0 24 24" class="w-4 h-4 shrink-0" fill="none" stroke="${cfg.color}" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 2"/></svg>`
+          : `<svg viewBox="0 0 24 24" class="w-4 h-4 shrink-0" fill="${cfg.color}"><path d="M12 2L17 9V18C17 20 15 21.5 12 22C9 21.5 7 20 7 18V9L12 2Z"/></svg>`;
+
+        return `
+          <button type="button" data-slot="${id}" class="slot-card text-left p-3 rounded-xl border ${cfg.border} hover:scale-[1.02] transition cursor-pointer">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="inline-flex items-center gap-1.5 text-sm font-bold text-white">${iconSvg}${id}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${cfg.badge}">${cfg.label}</span>
+            </div>
+            <div class="text-[11px] text-slate-300 truncate">${slot.boat ? escapeHtml(slot.boat) : 'Müsait yer'}</div>
+          </button>
+        `;
+      }).join('');
+      grid.innerHTML = items;
+
+      grid.querySelectorAll('.slot-card').forEach(card => {
+        card.addEventListener('click', () => toggleSlotStatus(card.dataset.slot));
+      });
+
+      // İskele Kuşbakışı Park Haritası Render
+      const L = state.selectedLetter;
+      const pierHeading = document.getElementById('pierMapHeading');
+      if (pierHeading) pierHeading.textContent = `İskele ${L} Kuşbakışı Park Haritası`;
+
+      const pierContainer = document.getElementById('pierMapContainer');
+      if (pierContainer) {
+        function renderBoatSvg(id, x, y, facingDown) {
+          const slot = state.slots[id];
+          const isFree = slot.status === 'free';
+          const fill = slot.status === 'occupied' ? '#e11d48' : (slot.status === 'assigned' ? '#0ea5e9' : '#10b981');
+          const stroke = slot.status === 'occupied' ? '#fda4af' : (slot.status === 'assigned' ? '#7dd3fc' : '#6ee7b7');
+          const labelY = facingDown ? y - 10 : y + 104;
+          const boatTransform = facingDown ? `translate(${x}, ${y})` : `translate(${x}, ${y + 84}) scale(1, -1)`;
+          const labelText = slot.status === 'occupied' ? `${id} (Dolu)` : (slot.status === 'assigned' ? `${id} (Atandı)` : `${id} (Boş)`);
+
+          return `
+            <g class="pier-slip cursor-pointer" data-slot="${id}" role="button" tabindex="0">
+              <rect x="${x - 6}" y="${y - 4}" width="64" height="92" rx="8" fill="${fill}" fill-opacity="${isFree ? '0.08' : '0.16'}" stroke="${stroke}" stroke-opacity="${isFree ? '0.65' : '0.45'}" stroke-dasharray="${isFree ? '5 4' : 'none'}" stroke-width="1.5" />
+              ${isFree
+                ? `<text x="${x + 26}" y="${y + 46}" text-anchor="middle" fill="${stroke}" font-size="11" font-weight="600" opacity="0.9">BOŞ</text>`
+                : `<g transform="${boatTransform}">
+                    <path d="M26 4 C39 20, 44 42, 42 74 C42 79, 36 82, 26 82 C16 82, 10 79, 10 74 C8 42, 13 20, 26 4 Z" fill="${fill}" stroke="${stroke}" stroke-width="2" />
+                    <path d="M26 18 C32 28, 34 42, 33 62 L19 62 C18 42, 20 28, 26 18 Z" fill="#0b192c" fill-opacity="0.45" />
+                    <rect x="20" y="38" width="12" height="16" rx="2" fill="#ffffff" fill-opacity="0.22" />
+                  </g>`
+              }
+              <text x="${x + 26}" y="${labelY}" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700">${labelText}</text>
+            </g>
+          `;
+        }
+
+        pierContainer.innerHTML = `
+          <svg viewBox="0 0 680 300" class="w-full h-auto block select-none">
+            <defs>
+              <linearGradient id="seaGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#0b2545" />
+                <stop offset="50%" stop-color="#0e3159" />
+                <stop offset="100%" stop-color="#071b33" />
+              </linearGradient>
+              <linearGradient id="woodPier" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#c49a6c" />
+                <stop offset="50%" stop-color="#a67c52" />
+                <stop offset="100%" stop-color="#8b6541" />
+              </linearGradient>
+            </defs>
+
+            <!-- Deniz Zemini ve Hafif Dalga Çizgileri -->
+            <rect x="0" y="0" width="680" height="300" rx="14" fill="url(#seaGrad)" />
+            <path d="M120 40 Q180 30 240 40 T360 40" stroke="#38bdf8" stroke-opacity="0.12" fill="none" stroke-width="2" />
+            <path d="M400 265 Q460 255 520 265 T640 265" stroke="#38bdf8" stroke-opacity="0.12" fill="none" stroke-width="2" />
+
+            <!-- Sol Kara / Rıhtım Bağlantısı -->
+            <rect x="0" y="0" width="110" height="300" fill="#1e293b" />
+            <line x1="110" y1="0" x2="110" y2="300" stroke="#475569" stroke-width="4" />
+            <rect x="18" y="34" width="70" height="72" rx="6" fill="#334155" stroke="#64748b" stroke-opacity="0.4" />
+            <rect x="18" y="194" width="70" height="72" rx="6" fill="#334155" stroke="#64748b" stroke-opacity="0.4" />
+            <text x="53" y="154" text-anchor="middle" fill="#cbd5e1" font-size="13" font-weight="700">RIHTIM</text>
+
+            <!-- Ana Ahşap İskele -->
+            <rect x="110" y="136" width="465" height="28" rx="4" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1.5" />
+            <text x="615" y="157" text-anchor="middle" fill="#38bdf8" font-size="24" font-weight="800">${L}</text>
+            <text x="615" y="176" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="600">İSKELESİ</text>
+
+            <!-- Üst Bölme Parmak İskeleler (1, 2, 3) -->
+            <rect x="150" y="42" width="10" height="96" rx="2" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1" />
+            <rect x="275" y="42" width="10" height="96" rx="2" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1" />
+            <rect x="400" y="42" width="10" height="96" rx="2" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1" />
+            <rect x="525" y="42" width="10" height="96" rx="2" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1" />
+
+            <!-- Alt Bölme Parmak İskeleler (4, 5) -->
+            <rect x="212" y="162" width="10" height="96" rx="2" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1" />
+            <rect x="337" y="162" width="10" height="96" rx="2" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1" />
+            <rect x="462" y="162" width="10" height="96" rx="2" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1" />
+
+            <!-- Park Yerleri (Üst: 1, 2, 3 | Alt: 4, 5) -->
+            ${renderBoatSvg(`${L}1`, 192, 44, true)}
+            ${renderBoatSvg(`${L}2`, 317, 44, true)}
+            ${renderBoatSvg(`${L}3`, 442, 44, true)}
+            ${renderBoatSvg(`${L}4`, 254, 172, false)}
+            ${renderBoatSvg(`${L}5`, 379, 172, false)}
+          </svg>
+        `;
+
+        pierContainer.querySelectorAll('.pier-slip').forEach(el => {
+          el.addEventListener('click', () => toggleSlotStatus(el.dataset.slot));
+        });
+      }
+    }
+
+    const chartCtx = document.getElementById('dhtChart').getContext('2d');
+    const dhtChart = new Chart(chartCtx, {
+      type: 'line',
+      data: {
+        labels: ['10:00', '11:00', '12:00', '13:00', '14:00', 'Şimdi'],
+        datasets: [
+          { label: 'Sıcaklık (°C)', data: [22.1, 22.8, 23.4, 24.0, 24.3, 24.5], borderColor: '#38bdf8', tension: 0.35 },
+          { label: 'Nem (%)', data: [58, 59, 61, 60, 63, 62], borderColor: '#34d399', tension: 0.35 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+        scales: {
+          x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } },
+          y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } }
+        }
+      }
+    });
+
+    let lastChartPush = 0;
+    let chartHasLiveData = false;
+
+    function pushChartPoint() {
+      const now = Date.now();
+      if (now - lastChartPush < 5000) return;
+      lastChartPush = now;
+
+      if (!chartHasLiveData) {
+        chartHasLiveData = true;
+        dhtChart.data.labels = [];
+        dhtChart.data.datasets.forEach(ds => { ds.data = []; });
+      }
+
+      dhtChart.data.labels.push(new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      dhtChart.data.datasets[0].data.push(state.temp);
+      dhtChart.data.datasets[1].data.push(state.hum);
+
+      if (dhtChart.data.labels.length > 20) {
+        dhtChart.data.labels.shift();
+        dhtChart.data.datasets.forEach(ds => ds.data.shift());
+      }
+      dhtChart.update('none');
+    }
+
+    function renderSensors() {
+      document.getElementById('tempValue').textContent = `${state.temp.toFixed(1)}°C`;
+      document.getElementById('humValue').textContent = `%${state.hum}`;
+      document.getElementById('ldrBadge').textContent = `%${state.ldr} ${state.ldr < 35 ? 'Karanlık (Gece)' : 'Aydınlık (Gündüz)'}`;
+      document.getElementById('ldrBar').style.width = `${state.ldr}%`;
+
+      const autoOn = state.fenerMode === 'FA' ? (state.ldr < 35) : state.fenerOn;
+      document.getElementById('lighthouseStatusText').textContent =
+        state.fenerMode === 'FA' ? 'Mod: Otomatik (LDR)' : (autoOn ? 'Mod: Manuel Açık' : 'Mod: Manuel Kapalı');
+      const pill = document.getElementById('lighthouseStatePill');
+      pill.textContent = autoOn ? 'AKTİF' : 'KAPALI';
+      pill.className = `px-2.5 py-1 rounded-full text-xs font-bold ${
+        autoOn ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40' : 'bg-slate-700 text-slate-300'
+      }`;
+
+      document.getElementById('servoSlider').value = state.servoAngle;
+      document.getElementById('servoAngleBadge').textContent = `${state.servoAngle}° (${state.servoAngle > 20 ? 'Açık' : 'Kapalı'})`;
+
+      const muteBtn = document.getElementById('btnMuteBuzzer');
+      muteBtn.textContent = state.buzzerMuted ? '🔊 BUZZER SESİNİ AÇ' : '🔇 ACİL BUZZER SUSTUR';
+      muteBtn.className = `w-full py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+        state.buzzerMuted ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-rose-500 hover:bg-rose-400 text-white'
+      }`;
+    }
+
+    function renderAll() {
+      renderRadarAndSteps();
+      renderMap();
+      renderSensors();
+    }
+
+    document.getElementById('simDistance').addEventListener('input', e => {
+      state.distance = parseInt(e.target.value, 10);
+      renderRadarAndSteps();
+      updateBuzzerLoop();
+    });
+
+    document.getElementById('btnAudioToggle').addEventListener('click', () => {
+      state.audioEnabled = !state.audioEnabled;
+      document.getElementById('btnAudioToggle').textContent =
+        `Tarayıcı Buzzer Sesi: ${state.audioEnabled ? 'Açık' : 'Kapalı'}`;
+      updateBuzzerLoop();
+    });
+
+    document.getElementById('registeredSelect').addEventListener('change', e => {
+      document.getElementById('boatNameInput').value = e.target.value;
+      state.incomingBoat = e.target.value;
+      renderRadarAndSteps();
+    });
+
+    document.getElementById('boatNameInput').addEventListener('input', e => {
+      state.incomingBoat = e.target.value.toUpperCase();
+      renderRadarAndSteps();
+    });
+
+    document.getElementById('btnApproveEntry').addEventListener('click', () => {
+      state.entryApproved = true;
+      const freeEntry = Object.entries(state.slots).find(([, v]) => v.status === 'free');
+      if (freeEntry) {
+        const [slotId] = freeEntry;
+        state.assignedSlot = slotId;
+        state.slots[slotId] = { status: 'assigned', boat: state.incomingBoat || 'TEKNE' };
+        saveSlots();
+        showToast(`${state.incomingBoat} onaylandı ve ${slotId} noktasına atandı!`, 'success');
+      } else {
+        showToast('Limanda boş yer kalmadı!', 'danger');
+      }
+      renderAll();
+    });
+
+    document.getElementById('btnCompleteDock').addEventListener('click', () => {
+      state.dockResult = 'docked';
+      if (state.assignedSlot && state.slots[state.assignedSlot]) {
+        state.slots[state.assignedSlot] = { status: 'occupied', boat: state.incomingBoat || 'TEKNE' };
+        saveSlots();
+      }
+      showToast(`Tekne ${state.assignedSlot} noktasına güvenle bağlandı.`, 'success');
+      renderAll();
+    });
+
+    document.getElementById('btnEmergencyAction').addEventListener('click', () => {
+      state.dockResult = 'emergency';
+      state.servoAngle = 0;
+      sendArduinoCommand('A0');
+      showToast('ACİL MÜDAHALE: İskele bariyeri kapatıldı!', 'danger');
+      renderAll();
+    });
+
+    document.getElementById('btnResetFlow').addEventListener('click', () => {
+      state.dockResult = null;
+      state.distance = 35;
+      document.getElementById('simDistance').value = 35;
+      updateBuzzerLoop();
+      renderAll();
+    });
+
+    document.querySelectorAll('.fener-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const cmd = btn.dataset.fener;
+        state.fenerMode = cmd;
+        if (cmd === 'F1') state.fenerOn = true;
+        if (cmd === 'F0') state.fenerOn = false;
+        sendArduinoCommand(cmd);
+        document.querySelectorAll('.fener-btn').forEach(b => {
+          const active = b.dataset.fener === cmd;
+          b.className = `fener-btn py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+            active ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+          }`;
+        });
+        renderSensors();
+      });
+    });
+
+    const servoSlider = document.getElementById('servoSlider');
+    servoSlider.addEventListener('input', e => {
+      state.servoAngle = parseInt(e.target.value, 10);
+      renderSensors();
+    });
+    servoSlider.addEventListener('change', () => {
+      sendArduinoCommand(`A${state.servoAngle}`);
+    });
+
+    document.getElementById('btnBarrierOpen').addEventListener('click', () => {
+      state.servoAngle = 90;
+      sendArduinoCommand('A90');
+      renderSensors();
+    });
+
+    document.getElementById('btnBarrierClose').addEventListener('click', () => {
+      state.servoAngle = 0;
+      sendArduinoCommand('A0');
+      renderSensors();
+    });
+
+    document.getElementById('btnMuteBuzzer').addEventListener('click', () => {
+      state.buzzerMuted = !state.buzzerMuted;
+      sendArduinoCommand(state.buzzerMuted ? 'S1' : 'S0');
+      updateBuzzerLoop();
+      renderSensors();
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
