@@ -1,0 +1,17 @@
+services:
+  smartport:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    volumes:
+      - smartport-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  smartport-data:

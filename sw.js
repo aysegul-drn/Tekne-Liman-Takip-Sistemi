@@ -1,9 +1,10 @@
-const CACHE_NAME = 'smartport-pwa-v5';
+const CACHE_NAME = 'smartport-pwa-v6';
+// Oturum gerektiren sayfalar (/, /index.html) önbellek anahtarı olarak bilerek eklenmez:
+// giriş yapılmamışken yönlendirilen giriş sayfası uygulama önbelleğine karışmasın diye.
 const ASSETS = [
-  './',
-  './index.html',
   './app.js',
   './guard.js',
+  './auth.js',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
@@ -32,26 +33,32 @@ self.addEventListener('activate', (event) => {
 });
 
 // Yalnızca bu sitenin kendi dosyaları önbelleğe alınır; başka kaynaklardan gelen (opak) yanıtlar asla saklanmaz.
-// Sayfa (HTML) ve app.js için önce ağ: GitHub Pages'e atılan güncellemeler ve güvenlik düzeltmeleri hemen gelsin.
+// Sayfa (HTML) ve betikler için önce ağ: güncellemeler ve güvenlik düzeltmeleri hemen gelsin.
+// Yönlendirilmiş (giriş sayfasına atılan) yanıtlar asla önbelleğe yazılmaz.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  const networkFirst = req.mode === 'navigate' || url.pathname.endsWith('/app.js') || url.pathname.endsWith('/guard.js') || url.pathname.endsWith('/sw.js');
+  const isAppPage = url.pathname === '/' || url.pathname.endsWith('/index.html');
+  const isScript = /\.(js|html|json)$/.test(url.pathname) || url.pathname === '/';
+  const networkFirst = req.mode === 'navigate' || isScript;
   if (networkFirst) {
     const cacheKey = req.mode === 'navigate' ? './index.html' : req;
+    const canCache = req.mode !== 'navigate' || isAppPage;
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok && res.type === 'basic') {
+          if (canCache && res.ok && res.type === 'basic' && !res.redirected) {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, copy));
           }
           return res;
         })
-        .catch(() => caches.match(cacheKey).then((cached) => cached || Response.error()))
+        .catch(() => (canCache
+          ? caches.match(cacheKey).then((cached) => cached || Response.error())
+          : Response.error()))
     );
     return;
   }
@@ -60,7 +67,7 @@ self.addEventListener('fetch', (event) => {
     caches.match(req, { ignoreSearch: true }).then((cached) => {
       if (cached) return cached;
       return fetch(req).then((res) => {
-        if (res.ok && res.type === 'basic') {
+        if (res.ok && res.type === 'basic' && !res.redirected) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
         }

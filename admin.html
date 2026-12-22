@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>SmartPort IoT - Kullanıcı Yönetimi</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <script src="./vendor/tailwind-3.4.17.js"></script>
+</head>
+<body class="bg-[#07111f] text-slate-200 min-h-screen">
+  <header class="border-b border-sky-500/20 bg-[#0b192c]">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-bold text-white leading-tight">Kullanıcı Yönetimi</h1>
+        <p class="text-xs text-slate-400">Hesapların rollerini ve erişim durumunu yönetin</p>
+      </div>
+      <a href="/" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition">← Panele dön</a>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-5">
+    <p id="msg" class="text-sm min-h-5 mb-3"></p>
+    <div class="overflow-x-auto rounded-xl border border-slate-700 bg-[#0b192c]">
+      <table class="w-full text-sm">
+        <thead class="bg-slate-900/60 text-slate-400 text-xs uppercase">
+          <tr>
+            <th class="text-left px-3 py-2">E-posta</th>
+            <th class="text-left px-3 py-2">Ad</th>
+            <th class="text-left px-3 py-2">Kayıt (UTC)</th>
+            <th class="text-left px-3 py-2">Rol</th>
+            <th class="text-left px-3 py-2">Durum</th>
+            <th class="px-3 py-2"></th>
+          </tr>
+        </thead>
+        <tbody id="usersBody" class="divide-y divide-slate-800"></tbody>
+      </table>
+    </div>
+  </main>
+  <script src="./admin.js"></script>
+</body>
+</html>

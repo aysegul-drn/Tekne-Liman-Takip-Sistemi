@@ -93,6 +93,11 @@
         <span id="cloudBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700" title="Telefon ↔ bilgisayar canlı takip bağlantısı">
           <span id="cloudText">☁️ Bulut: Bağlanıyor…</span>
         </span>
+        <div id="authBox" class="hidden items-center gap-2">
+          <span id="authUser" class="text-xs text-slate-400 max-w-[160px] truncate"></span>
+          <a id="adminLink" href="/admin.html" class="hidden px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/30 transition">Yönetim</a>
+          <button id="btnLogout" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition cursor-pointer">Çıkış</button>
+        </div>
         <button id="btnNotify" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition cursor-pointer">
           🔔 Bildirimleri Aç
         </button>
@@ -508,6 +513,7 @@
     </section>
   </main>
 
+  <script src="./auth.js" defer></script>
   <script src="./app.js"></script>
 </body>
 </html>

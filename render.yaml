@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: smartport-iot
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/config
+    disk:
+      name: smartport-data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: DATA_DIR
+        value: /app/data
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: PUBLIC_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

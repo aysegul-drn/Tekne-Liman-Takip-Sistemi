@@ -1,0 +1,9 @@
+.git
+data
+node_modules
+.env
+smartport-arduino
+smartport-cursor-ui-v2
+*.md
+Dockerfile
+docker-compose.yml
