@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "SmartPort IoT - Akıllı Liman Paneli",
   "short_name": "SmartPort",
   "description": "Arduino UNO tabanlı akıllı liman radar, 7 aşamalı bildirim ve bağlama yeri kontrol paneli.",
@@ -9,6 +10,7 @@
   "background_color": "#07111f",
   "theme_color": "#0b192c",
   "orientation": "any",
+  "categories": ["utilities", "productivity", "navigation"],
   "icons": [
     {
       "src": "icon-192.png",

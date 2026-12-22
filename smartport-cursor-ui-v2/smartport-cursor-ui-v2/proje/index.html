@@ -7,6 +7,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -71,6 +72,9 @@
         <span id="connBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-400/30">
           <span id="connDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
           <span id="connText">Simülasyon Modu</span>
+        </span>
+        <span id="cloudBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700" title="Telefon ↔ bilgisayar canlı takip bağlantısı">
+          <span id="cloudText">☁️ Bulut: Bağlanıyor…</span>
         </span>
         <button id="btnNotify" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition cursor-pointer">
           🔔 Bildirimleri Aç
@@ -430,6 +434,20 @@
       </div>
 
       <div class="lg:col-span-5 flex flex-col gap-4">
+        <div class="glass-card rounded-2xl p-5">
+          <h2 class="text-sm font-semibold text-white">📡 Canlı Takip (Bilgisayar → Telefon)</h2>
+          <p class="text-[11px] text-slate-400 mt-1">
+            Arduino'ya bağlı bilgisayar ya da demoyu çalıştıran cihaz <strong class="text-slate-200">Ana İstasyon</strong> olur ve verileri buluta yayınlar.
+            Aynı liman kodundaki tüm telefonlar (Android / iPhone) radarı, liman haritasını ve 7 aşamalı bildirimleri canlı izler; bariyer, fener ve buzzer komutlarını uzaktan gönderebilir.
+          </p>
+          <label for="harborCodeInput" class="block text-[11px] text-slate-400 mt-3 mb-1">Liman Kodu</label>
+          <div class="flex gap-2">
+            <input id="harborCodeInput" type="text" maxlength="20" autocomplete="off" class="flex-1 min-w-0 px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-700 text-sm font-mono tracking-wider text-white uppercase focus:outline-none focus:border-sky-400" />
+            <button id="btnSaveHarborCode" type="button" class="px-3 py-2 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 cursor-pointer">Kaydet</button>
+          </div>
+          <div id="cloudStatusBox" class="mt-3 p-2.5 rounded-xl bg-slate-900/60 border border-slate-700/60 text-[11px] text-slate-300">Bağlanıyor…</div>
+        </div>
+
         <div class="glass-card rounded-2xl p-5 flex flex-col items-center text-center">
           <h2 class="text-sm font-semibold text-white">📷 Telefonla Tara, İndir</h2>
           <p class="text-[11px] text-slate-400 mt-1">Telefon kamerasıyla QR kodu okut, açılan sayfada <strong class="text-slate-200">4. Uygulamayı İndir</strong> sekmesinden kur.</p>
@@ -482,6 +500,22 @@
       slots: createInitialSlots(),
       serialPort: null,
       serialWriter: null
+    };
+
+    // Telefon ↔ bilgisayar canlı takip durumu (MQTT bulut köprüsü). mirroring: bu cihaz uzaktaki Ana İstasyonu izliyor.
+    const cloud = {
+      client: null,
+      connected: false,
+      brokerIndex: 0,
+      code: '',
+      stationId: Math.random().toString(36).slice(2, 10),
+      mirroring: false,
+      remoteStation: null,
+      remoteSource: null,
+      lastRemoteAt: 0,
+      lastSlotsJson: '',
+      wasStation: false,
+      wakeLock: null
     };
 
     const SLOT_STATUSES = ['free', 'occupied', 'assigned'];
@@ -694,6 +728,11 @@
     });
 
     async function sendArduinoCommand(cmd) {
+      if (cloud.mirroring) {
+        cloudSend({ action: 'cmd', cmd });
+        logEvent('command', `${cmd} komutu Ana İstasyon'a gönderildi (uzaktan)`);
+        return;
+      }
       if (!state.serialWriter) {
         logEvent('command', `${cmd} komutu (simülasyon)`);
         return;
@@ -708,14 +747,25 @@
       }
     }
 
-    function setConnectionBadge(connected) {
-      document.getElementById('connBadge').className = connected
-        ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-        : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-400/30';
-      document.getElementById('connDot').className = connected
-        ? 'w-2 h-2 rounded-full bg-emerald-400'
-        : 'w-2 h-2 rounded-full bg-amber-400';
-      document.getElementById('connText').textContent = connected ? 'Arduino Bağlı (USB)' : 'Simülasyon Modu';
+    function setConnectionBadge() {
+      const base = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border ';
+      let cls, dot, text;
+      if (state.serialPort) {
+        cls = 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30';
+        dot = 'bg-emerald-400';
+        text = 'Arduino Bağlı (USB)';
+      } else if (cloud.mirroring) {
+        cls = 'bg-sky-500/20 text-sky-300 border-sky-400/40';
+        dot = 'bg-sky-400 animate-pulse';
+        text = cloud.remoteSource === 'arduino' ? 'Canlı İzleme (Arduino)' : 'Canlı İzleme (Demo)';
+      } else {
+        cls = 'bg-amber-500/15 text-amber-300 border-amber-400/30';
+        dot = 'bg-amber-400';
+        text = 'Simülasyon Modu';
+      }
+      document.getElementById('connBadge').className = base + cls;
+      document.getElementById('connDot').className = 'w-2 h-2 rounded-full ' + dot;
+      document.getElementById('connText').textContent = text;
     }
 
     function handleArduinoLine(line) {
@@ -777,6 +827,7 @@
       }
 
       stopDemo(true);
+      if (cloud.mirroring) stopMirroring('', false);
       state.serialPort = port;
       state.serialWriter = port.writable.getWriter();
       serialManualDisconnect = false;
@@ -975,6 +1026,20 @@
       checkStepTransitions(zone);
     }
 
+    function cycleSlot(id) {
+      const cur = state.slots[id];
+      if (!cur) return;
+      if (cur.status === 'free') {
+        state.slots[id] = { status: 'occupied', boat: state.incomingBoat || 'TEKNE' };
+      } else if (cur.status === 'occupied') {
+        state.slots[id] = { status: 'assigned', boat: state.incomingBoat || 'REZERVE' };
+      } else {
+        state.slots[id] = { status: 'free', boat: '' };
+      }
+      saveSlots();
+      renderMap();
+    }
+
     function renderMap() {
       let occupied = 0, free = 0, assigned = 0;
       Object.values(state.slots).forEach(s => {
@@ -1004,16 +1069,12 @@
       document.getElementById('zoneHeading').textContent = `${state.selectedLetter} Bölgesi Bağlama Noktaları (${state.selectedLetter}1–${state.selectedLetter}5, Tıklayarak Durum Değiştir)`;
 
       function toggleSlotStatus(id) {
-        const cur = state.slots[id];
-        if (cur.status === 'free') {
-          state.slots[id] = { status: 'occupied', boat: state.incomingBoat || 'TEKNE' };
-        } else if (cur.status === 'occupied') {
-          state.slots[id] = { status: 'assigned', boat: state.incomingBoat || 'REZERVE' };
-        } else {
-          state.slots[id] = { status: 'free', boat: '' };
+        if (cloud.mirroring) {
+          cloudSend({ action: 'slot', id });
+          showToast(`${id} değişikliği Ana İstasyon'a gönderildi.`, 'info');
+          return;
         }
-        saveSlots();
-        renderMap();
+        cycleSlot(id);
       }
 
       const grid = document.getElementById('zoneSlotsGrid');
@@ -1298,10 +1359,21 @@
       logEvent('system', auto ? 'Tekne ayrıldı, akış otomatik sıfırlandı' : 'Giriş & yanaşma akışı sıfırlandı');
     }
 
-    document.getElementById('btnApproveEntry').addEventListener('click', () => approveEntry(false));
-    document.getElementById('btnCompleteDock').addEventListener('click', completeDock);
-    document.getElementById('btnEmergencyAction').addEventListener('click', triggerEmergency);
-    document.getElementById('btnResetFlow').addEventListener('click', () => resetFlow(false));
+    function remoteOr(action, localFn) {
+      return () => {
+        if (cloud.mirroring) {
+          cloudSend({ action });
+          showToast('Komut Ana İstasyon\'a gönderildi.', 'info');
+          return;
+        }
+        localFn();
+      };
+    }
+
+    document.getElementById('btnApproveEntry').addEventListener('click', remoteOr('approve', () => approveEntry(false)));
+    document.getElementById('btnCompleteDock').addEventListener('click', remoteOr('dock', completeDock));
+    document.getElementById('btnEmergencyAction').addEventListener('click', remoteOr('emergency', triggerEmergency));
+    document.getElementById('btnResetFlow').addEventListener('click', remoteOr('reset', () => resetFlow(false)));
 
     // Otomatik akış: mesafe (Arduino veya demo) değiştikçe 2, 3 ve 7. adımlar kendiliğinden tetiklenir.
     // 7. adım: tekne 5 sn boyunca sabit kalırsa "bağlandı", 6 cm'den yakına gelirse "acil müdahale".
@@ -1315,6 +1387,7 @@
     let farSince = null;
 
     function runAutomation() {
+      if (cloud.mirroring) return;
       const d = state.distance;
       const now = Date.now();
       if (Math.abs(d - stableRef.d) >= 2) stableRef = { d, since: now };
@@ -1358,6 +1431,11 @@
     function updateDemoButton() {
       const btn = document.getElementById('btnAutoDemo');
       const running = !!demo.timer;
+      if (cloud.mirroring) {
+        btn.textContent = '📡 Ana İstasyon canlı izleniyor — akış otomatik';
+        btn.className = 'w-full py-2.5 rounded-xl text-xs font-bold transition cursor-default bg-sky-500/15 text-sky-300 border border-sky-400/40';
+        return;
+      }
       btn.textContent = running ? '⏹ Otomatik Demoyu Durdur' : '▶ Otomatik Tekne Yanaşma Demosunu Başlat';
       btn.className = `w-full py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
         running ? 'bg-rose-500 hover:bg-rose-400 text-white' : 'bg-sky-500 hover:bg-sky-400 text-slate-950'
@@ -1397,6 +1475,10 @@
         showToast('Arduino bağlıyken gerçek sensör verisi kullanılır, demo gerekmez.', 'info');
         return;
       }
+      if (cloud.mirroring) {
+        showToast('Ana İstasyon zaten yayında; bu cihaz onu canlı izliyor.', 'info');
+        return;
+      }
       unlockAudio();
       resetFlow(false);
       Object.assign(demo, { phase: 'approach', target: 12, hold: 0, afterDock: 0, cycle: 0 });
@@ -1426,15 +1508,19 @@
         if (cmd === 'F1') state.fenerOn = true;
         if (cmd === 'F0') state.fenerOn = false;
         sendArduinoCommand(cmd);
-        document.querySelectorAll('.fener-btn').forEach(b => {
-          const active = b.dataset.fener === cmd;
-          b.className = `fener-btn py-2 rounded-lg text-xs font-semibold cursor-pointer ${
-            active ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
-          }`;
-        });
+        updateFenerButtons();
         renderSensors();
       });
     });
+
+    function updateFenerButtons() {
+      document.querySelectorAll('.fener-btn').forEach(b => {
+        const active = b.dataset.fener === state.fenerMode;
+        b.className = `fener-btn py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+          active ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+        }`;
+      });
+    }
 
     const servoSlider = document.getElementById('servoSlider');
     servoSlider.addEventListener('input', e => {
@@ -1595,7 +1681,8 @@
     const APP_URL = 'https://aysegul-drn.github.io/Tekne-Liman-Takip-Sistemi/';
 
     function appShareUrl() {
-      return location.protocol === 'https:' ? location.origin + location.pathname.replace(/index\.html$/, '') : APP_URL;
+      const base = location.protocol === 'https:' ? location.origin + location.pathname.replace(/index\.html$/, '') : APP_URL;
+      return cloud.code ? `${base}?liman=${encodeURIComponent(cloud.code)}` : base;
     }
 
     function renderAppTab() {
@@ -1666,6 +1753,10 @@
     });
 
     document.getElementById('btnImportSlots').addEventListener('click', () => {
+      if (cloud.mirroring) {
+        showToast('Canlı izlemede harita Ana İstasyon\'dan yönetilir.', 'info');
+        return;
+      }
       document.getElementById('importSlotsFile').click();
     });
 
@@ -1689,6 +1780,10 @@
     });
 
     document.getElementById('btnResetSlots').addEventListener('click', () => {
+      if (cloud.mirroring) {
+        showToast('Canlı izlemede harita Ana İstasyon\'dan yönetilir.', 'info');
+        return;
+      }
       if (!confirm('Liman haritası varsayılan duruma sıfırlansın mı? Mevcut doluluk bilgileri silinecek.')) return;
       state.slots = createInitialSlots();
       state.assignedSlot = null;
@@ -1706,16 +1801,332 @@
       renderEventLog();
     });
 
+    // ---- Canlı takip: Ana İstasyon (Arduino/Demo) durumu herkese açık MQTT sunucusu üzerinden telefonlara yayınlar ----
+    // Konu yapısı: smartport-iot/v1/<LİMAN KODU>/state | slots | cmd. Uygulama mağazaya taşındığında da aynı konular kullanılabilir.
+    const CLOUD_BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
+    const CLOUD_CODE_KEY = 'smartport_harbor_code_v1';
+    const DEFAULT_HARBOR_CODE = 'BARTIN-LIMAN';
+    const STATION_TIMEOUT_MS = 6000;
+    const REMOTE_CMD_RE = /^(F1|F0|FA|S1|S0|A\d{1,2})$/;
+
+    function sanitizeCode(c) {
+      return String(c || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+    }
+
+    function cloudTopic(name) {
+      return `smartport-iot/v1/${cloud.code}/${name}`;
+    }
+
+    function isStation() {
+      return !!state.serialPort || !!demo.timer;
+    }
+
+    function cloudSend(msg) {
+      if (!cloud.client || !cloud.connected) {
+        showToast('Bulut bağlantısı yok; komut gönderilemedi.', 'warn');
+        return;
+      }
+      cloud.client.publish(cloudTopic('cmd'), JSON.stringify({ ...msg, from: cloud.stationId, t: Date.now() }));
+    }
+
+    function cloudPublishState(online) {
+      if (!cloud.client || !cloud.connected) return;
+      const s = {
+        distance: state.distance, temp: state.temp, hum: state.hum, ldr: state.ldr,
+        fenerMode: state.fenerMode, fenerOn: state.fenerOn, servoAngle: state.servoAngle,
+        buzzerMuted: state.buzzerMuted, incomingBoat: state.incomingBoat,
+        entryApproved: state.entryApproved, assignedSlot: state.assignedSlot, dockResult: state.dockResult
+      };
+      const msg = { from: cloud.stationId, t: Date.now(), online, source: state.serialPort ? 'arduino' : 'demo', s };
+      cloud.client.publish(cloudTopic('state'), JSON.stringify(msg), { retain: true });
+    }
+
+    function updateCloudUi() {
+      const badge = document.getElementById('cloudBadge');
+      const text = document.getElementById('cloudText');
+      const box = document.getElementById('cloudStatusBox');
+      const base = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border ';
+      const code = escapeHtml(cloud.code);
+      if (typeof mqtt === 'undefined') {
+        badge.className = base + 'bg-slate-800 text-slate-400 border-slate-700';
+        text.textContent = '☁️ Bulut: Çevrimdışı';
+        box.textContent = 'Bulut kütüphanesi yüklenemedi (internet bağlantısını kontrol edin).';
+      } else if (!cloud.connected) {
+        badge.className = base + 'bg-slate-800 text-slate-400 border-slate-700';
+        text.textContent = '☁️ Bulut: Bağlanıyor…';
+        box.textContent = 'Bulut sunucusuna bağlanılıyor…';
+      } else if (isStation()) {
+        badge.className = base + 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40';
+        text.textContent = '📡 Yayında (Ana İstasyon)';
+        box.innerHTML = `✅ Bu cihaz <strong class="text-white">Ana İstasyon</strong>. ${state.serialPort ? 'Arduino' : 'Demo'} verileri <strong class="text-white font-mono">${code}</strong> koduyla yayınlanıyor. Uygulamayı açan telefonlar otomatik olarak canlı izler.`;
+      } else if (cloud.mirroring) {
+        badge.className = base + 'bg-sky-500/20 text-sky-300 border-sky-400/40';
+        text.textContent = '📡 Canlı İzleniyor';
+        box.innerHTML = `📲 <strong class="text-white">${cloud.remoteSource === 'arduino' ? 'Arduino' : 'Demo'}</strong> Ana İstasyonu canlı izleniyor (<span class="font-mono">${code}</span>). Bariyer, fener, buzzer ve harita komutları uzaktan gönderilir.`;
+      } else {
+        badge.className = base + 'bg-slate-800 text-slate-300 border-slate-600';
+        text.textContent = '☁️ Bulut: Hazır';
+        box.innerHTML = `<strong class="text-white font-mono">${code}</strong> kodunda yayın bekleniyor. Bilgisayarda Arduino'yu bağlayın veya Otomatik Demo'yu başlatın; bu cihaz otomatik olarak izlemeye geçer.`;
+      }
+    }
+
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator && cloud.mirroring && document.visibilityState === 'visible' && !cloud.wakeLock) {
+          cloud.wakeLock = await navigator.wakeLock.request('screen');
+          cloud.wakeLock.addEventListener('release', () => { cloud.wakeLock = null; });
+        }
+      } catch (e) {}
+    }
+
+    function startMirroring() {
+      cloud.mirroring = true;
+      clearTimeout(autoApproveTimer);
+      autoApproveTimer = null;
+      stepSnapshot = null;
+      setConnectionBadge();
+      updateCloudUi();
+      updateDemoButton();
+      showToast('📡 Ana İstasyona bağlanıldı, liman canlı izleniyor.', 'success');
+      logEvent('system', `Canlı izleme başladı (${cloud.code})`);
+      requestWakeLock();
+    }
+
+    function stopMirroring(reason, reset = true) {
+      if (!cloud.mirroring) return;
+      cloud.mirroring = false;
+      cloud.remoteStation = null;
+      if (cloud.wakeLock) {
+        cloud.wakeLock.release().catch(() => {});
+        cloud.wakeLock = null;
+      }
+      setConnectionBadge();
+      updateCloudUi();
+      updateDemoButton();
+      if (reason) {
+        showToast(reason, 'warn');
+        logEvent('system', reason);
+      }
+      if (reset) resetFlow(false);
+    }
+
+    function applyRemoteState(s) {
+      if (!s || typeof s !== 'object') return;
+      const prevZone = zoneOf(state.distance);
+      const prevActive = state.entryApproved || !!state.dockResult;
+      const prevMuted = state.buzzerMuted;
+      const prevDock = state.dockResult;
+
+      const num = (v, fallback) => (typeof v === 'number' && isFinite(v) ? v : fallback);
+      state.distance = Math.round(num(s.distance, state.distance));
+      state.temp = num(s.temp, state.temp);
+      state.hum = Math.round(num(s.hum, state.hum));
+      state.ldr = Math.round(num(s.ldr, state.ldr));
+      state.servoAngle = Math.max(0, Math.min(90, Math.round(num(s.servoAngle, state.servoAngle))));
+      if (['FA', 'F1', 'F0'].includes(s.fenerMode)) state.fenerMode = s.fenerMode;
+      state.fenerOn = !!s.fenerOn;
+      state.buzzerMuted = !!s.buzzerMuted;
+      state.incomingBoat = String(s.incomingBoat || 'TEKNE').slice(0, 40);
+      state.entryApproved = !!s.entryApproved;
+      state.assignedSlot = /^[A-Z][1-5]$/.test(s.assignedSlot) ? s.assignedSlot : null;
+      state.dockResult = ['docked', 'emergency'].includes(s.dockResult) ? s.dockResult : null;
+
+      if (prevActive && !state.entryApproved && !state.dockResult) {
+        Object.keys(lastStepNotifyAt).forEach(k => delete lastStepNotifyAt[k]);
+      }
+      document.getElementById('simDistance').value = Math.max(5, Math.min(45, state.distance));
+      document.getElementById('boatNameInput').value = state.incomingBoat;
+      updateFenerButtons();
+      pushChartPoint();
+      renderAll();
+      if (zoneOf(state.distance) !== prevZone || prevMuted !== state.buzzerMuted || prevDock !== state.dockResult) updateBuzzerLoop();
+    }
+
+    function applyRemoteAction(msg) {
+      const label = { approve: 'giriş onayı', dock: 'bağlandı', emergency: 'acil müdahale', reset: 'akış sıfırlama', slot: `yer ${msg.id}`, cmd: msg.cmd }[msg.action];
+      if (!label) return;
+      if (msg.action === 'cmd') {
+        if (!REMOTE_CMD_RE.test(msg.cmd || '')) return;
+        let cmd = msg.cmd;
+        if (cmd[0] === 'F') {
+          state.fenerMode = cmd;
+          if (cmd === 'F1') state.fenerOn = true;
+          if (cmd === 'F0') state.fenerOn = false;
+          updateFenerButtons();
+        } else if (cmd[0] === 'S') {
+          state.buzzerMuted = cmd === 'S1';
+          updateBuzzerLoop();
+        } else {
+          state.servoAngle = Math.max(0, Math.min(90, parseInt(cmd.slice(1), 10)));
+          cmd = `A${state.servoAngle}`;
+        }
+        sendArduinoCommand(cmd);
+        renderSensors();
+      } else if (msg.action === 'approve') approveEntry(false);
+      else if (msg.action === 'dock') completeDock();
+      else if (msg.action === 'emergency') triggerEmergency();
+      else if (msg.action === 'reset') resetFlow(false);
+      else if (msg.action === 'slot' && /^[A-Z][1-5]$/.test(msg.id || '')) cycleSlot(msg.id);
+      showToast(`📲 Telefondan komut: ${label}`, 'info');
+      logEvent('command', `Telefondan uzaktan komut: ${label}`);
+    }
+
+    function handleCloudMessage(topic, msg) {
+      if (!msg || typeof msg !== 'object' || msg.from === cloud.stationId) return;
+      if (topic === cloudTopic('cmd')) {
+        if (isStation()) applyRemoteAction(msg);
+        return;
+      }
+      if (isStation()) return;
+      if (topic === cloudTopic('state')) {
+        // Telefon ve bilgisayar saatleri arasında küçük farklar olabileceği için geniş tutuldu; kopan istasyonu 6 sn'lik bekçi yakalar.
+        const fresh = msg.online && Math.abs(Date.now() - (msg.t || 0)) < 60000;
+        if (!fresh) {
+          if (cloud.mirroring && msg.from === cloud.remoteStation) stopMirroring('Ana İstasyon yayını durdurdu.');
+          return;
+        }
+        cloud.lastRemoteAt = Date.now();
+        cloud.remoteStation = msg.from;
+        cloud.remoteSource = msg.source;
+        if (!cloud.mirroring) startMirroring();
+        applyRemoteState(msg.s);
+      } else if (topic === cloudTopic('slots')) {
+        const slots = normalizeSlots(msg.slots);
+        if (slots) {
+          state.slots = slots;
+          saveSlots();
+          renderMap();
+        }
+      }
+    }
+
+    function cloudConnect() {
+      if (typeof mqtt === 'undefined') {
+        updateCloudUi();
+        return;
+      }
+      if (cloud.client) {
+        try { cloud.client.end(true); } catch (e) {}
+      }
+      const url = CLOUD_BROKERS[cloud.brokerIndex % CLOUD_BROKERS.length];
+      const client = mqtt.connect(url, {
+        clientId: `smartport_${cloud.stationId}_${Math.random().toString(16).slice(2, 6)}`,
+        clean: true,
+        connectTimeout: 8000,
+        reconnectPeriod: 4000,
+        keepalive: 30
+      });
+      cloud.client = client;
+      cloud.connected = false;
+      cloud.lastSlotsJson = '';
+      updateCloudUi();
+
+      let everConnected = false;
+      const failover = setTimeout(() => {
+        if (!everConnected && cloud.client === client) {
+          cloud.brokerIndex++;
+          cloudConnect();
+        }
+      }, 10000);
+
+      client.on('connect', () => {
+        everConnected = true;
+        clearTimeout(failover);
+        if (cloud.client !== client) return;
+        cloud.connected = true;
+        client.subscribe([cloudTopic('state'), cloudTopic('slots'), cloudTopic('cmd')]);
+        updateCloudUi();
+      });
+      client.on('close', () => {
+        if (cloud.client !== client) return;
+        cloud.connected = false;
+        updateCloudUi();
+      });
+      client.on('message', (topic, payload) => {
+        if (cloud.client !== client) return;
+        let msg;
+        try { msg = JSON.parse(payload.toString()); } catch (e) { return; }
+        handleCloudMessage(topic, msg);
+      });
+    }
+
+    setInterval(() => {
+      if (cloud.connected) {
+        if (isStation()) {
+          cloudPublishState(true);
+          const slotsJson = JSON.stringify(state.slots);
+          if (slotsJson !== cloud.lastSlotsJson) {
+            cloud.lastSlotsJson = slotsJson;
+            cloud.client.publish(cloudTopic('slots'), JSON.stringify({ from: cloud.stationId, t: Date.now(), slots: state.slots }), { retain: true });
+          }
+          cloud.wasStation = true;
+        } else if (cloud.wasStation) {
+          cloud.wasStation = false;
+          cloudPublishState(false);
+        }
+      }
+    }, 500);
+
+    setInterval(() => {
+      if (cloud.mirroring && Date.now() - cloud.lastRemoteAt > STATION_TIMEOUT_MS) {
+        stopMirroring('Ana İstasyon bağlantısı kesildi.');
+      }
+      updateCloudUi();
+    }, 1500);
+
+    window.addEventListener('pagehide', () => {
+      if (cloud.wasStation) cloudPublishState(false);
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') requestWakeLock();
+    });
+
+    function loadHarborCode() {
+      const fromUrl = sanitizeCode(new URLSearchParams(location.search).get('liman'));
+      let saved = '';
+      try { saved = sanitizeCode(localStorage.getItem(CLOUD_CODE_KEY)); } catch (e) {}
+      cloud.code = (fromUrl.length >= 4 && fromUrl) || (saved.length >= 4 && saved) || DEFAULT_HARBOR_CODE;
+      if (fromUrl.length >= 4) {
+        try { localStorage.setItem(CLOUD_CODE_KEY, cloud.code); } catch (e) {}
+      }
+      document.getElementById('harborCodeInput').value = cloud.code;
+    }
+
+    document.getElementById('btnSaveHarborCode').addEventListener('click', () => {
+      const code = sanitizeCode(document.getElementById('harborCodeInput').value);
+      if (code.length < 4) {
+        showToast('Liman kodu en az 4 karakter olmalı (harf, rakam, -).', 'warn');
+        return;
+      }
+      if (code === cloud.code) {
+        showToast('Liman kodu zaten bu.', 'info');
+        return;
+      }
+      if (cloud.wasStation) cloudPublishState(false);
+      cloud.wasStation = false;
+      stopMirroring('', true);
+      cloud.code = code;
+      try { localStorage.setItem(CLOUD_CODE_KEY, code); } catch (e) {}
+      document.getElementById('harborCodeInput').value = code;
+      cloudConnect();
+      renderAppTab();
+      showToast(`Liman kodu ${code} olarak kaydedildi.`, 'success');
+      logEvent('system', `Liman kodu değiştirildi: ${code}`);
+    });
+
     if ('serial' in navigator) {
       navigator.serial.addEventListener('disconnect', e => {
         if (state.serialPort && e.target === state.serialPort) showToast('Arduino USB kablosu çıkarıldı.', 'warn');
       });
     }
 
+    loadHarborCode();
     updateNotifyButton();
     updateInstallButton();
     updateAudioButton();
     renderAppTab();
+    cloudConnect();
     renderEventLog();
     renderAll();
   </script>
