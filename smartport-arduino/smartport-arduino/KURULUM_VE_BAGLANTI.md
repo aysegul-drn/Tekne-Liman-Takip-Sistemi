@@ -33,3 +33,11 @@ Arduino IDE aç -> **Sketch -> Include Library -> Manage Libraries...** yolunu i
 ## 4. Web Paneli ile Haberleşme Formatı (9600 baud)
 - **Arduino -> Web Panel (her 500 ms):** `mesafe,sicaklik,nem,isikYuzde,fener(0/1),bolge`
 - **Web Panel -> Arduino Komutları:** `F1` (fener aç), `F0` (fener kapat), `FA` (otomatik), `S1` (buzzer sustur), `S0` (buzzer aç), `A0`–`A90` (servo açısı).
+- Bu listede olmayan, 4 karakterden uzun ya da biçimi bozuk satırlar Arduino tarafından yok sayılır.
+
+## 5. Güvenlik ve Emniyet
+- **Bluetooth komutları kapalı:** HC-05 yalnızca veri yayınlar. Menzildeki herkes HC-05'e eşleşebildiği için komut kabulü varsayılan olarak kapalıdır (`BT_KOMUT_IZINLI 0`).
+- **HC-05 PIN kodunu değiştirin:** Fabrika PIN'i `1234` veya `0000`'dır. Modülü AT moduna alıp (KEY/EN pini HIGH, 38400 baud) `AT+PSWD=<kendi kodunuz>` (bazı sürümlerde `AT+PSWD="<kod>"`; tahmin edilemeyen, varsayılan olmayan bir kod seçin) ve `AT+NAME=SMARTPORT` komutlarını gönderin. Bluetooth komutlarını açacaksanız (`BT_KOMUT_IZINLI 1`) bu adım zorunludur.
+- **Acil mesafe kilidi:** Tekne art arda 3 ölçümde 6 cm'den yakınsa bariyer kapanır ve kilitlenir; bu sırada gelen açma komutları uygulanmaz.
+- **Bariyer zaman aşımı:** Bariyer 2 dakikadan uzun açık kalırsa kendiliğinden kapanır (bilgisayar veya bağlantı koparsa bile).
+- **Watchdog:** Program kilitlenirse kart 4 sn içinde yeniden başlar ve bariyer kapalı konuma döner.
