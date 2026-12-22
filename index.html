@@ -6,6 +6,7 @@
   <title>SmartPort IoT - Web Kontrol ve Radar Paneli</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -93,6 +94,9 @@
       <button type="button" data-tab="sensors" class="tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition whitespace-nowrap cursor-pointer">
         3. Sensörler &amp; Donanım
       </button>
+      <button type="button" data-tab="app" class="tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition whitespace-nowrap cursor-pointer">
+        4. Uygulamayı İndir
+      </button>
     </nav>
   </header>
 
@@ -147,21 +151,30 @@
         </div>
 
         <div class="glass-card rounded-2xl p-4">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-xs font-semibold text-sky-300">Demo Simülasyon Kontrolü</span>
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-xs font-semibold text-sky-300">Otomatik Yanaşma Sistemi</span>
             <button id="btnAudioToggle" type="button" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 cursor-pointer">
-              Tarayıcı Buzzer Sesi: Kapalı
+              🔊 Alarm Sesi: Açık
             </button>
           </div>
-          <label for="simDistance" class="block text-xs text-slate-300 mb-1">
-            Tekne İskele Mesafesi: <strong id="simDistanceLabel" class="text-white">32 cm</strong>
-          </label>
-          <input id="simDistance" type="range" min="5" max="45" value="32" class="w-full accent-sky-400 cursor-pointer" />
-          <div class="flex justify-between text-[10px] text-slate-400 mt-1">
-            <span>5 cm (Tehlike)</span>
-            <span>20 cm (Sarı)</span>
-            <span>45 cm (Uzak)</span>
-          </div>
+          <button id="btnAutoDemo" type="button" class="w-full py-2.5 rounded-xl text-xs font-bold bg-sky-500 hover:bg-sky-400 text-slate-950 transition cursor-pointer">
+            ▶ Otomatik Tekne Yanaşma Demosunu Başlat
+          </button>
+          <p id="autoStatusText" class="text-[11px] text-slate-300 mt-2 min-h-[2.5em]">
+            Tekne yaklaştıkça izin, yer atama, alarm ve bağlanma adımları kendiliğinden ilerler.
+          </p>
+          <details class="mt-2 pt-2 border-t border-slate-700/60">
+            <summary class="text-[11px] text-slate-400 cursor-pointer select-none">Manuel mesafe ayarı (Arduino yokken)</summary>
+            <label for="simDistance" class="block text-xs text-slate-300 mt-2 mb-1">
+              Tekne İskele Mesafesi: <strong id="simDistanceLabel" class="text-white">45 cm</strong>
+            </label>
+            <input id="simDistance" type="range" min="5" max="45" value="45" class="w-full accent-sky-400 cursor-pointer" />
+            <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+              <span>5 cm (Tehlike)</span>
+              <span>20 cm (Sarı)</span>
+              <span>45 cm (Uzak)</span>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -207,7 +220,8 @@
           </div>
           <div id="stepsList" class="space-y-2"></div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4 pt-3 border-t border-slate-700/60">
+          <p class="text-[11px] text-slate-500 mt-4 pt-3 border-t border-slate-700/60">Manuel müdahale (sistem bu adımları otomatik yapar, gerekirse elle de tetiklenebilir):</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-2">
             <button id="btnCompleteDock" type="button" class="py-2.5 px-3 rounded-xl text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/40 transition cursor-pointer">
               ✓ Güvenli Şekilde Limana Bağlandı
             </button>
@@ -361,6 +375,73 @@
         </div>
       </div>
     </section>
+
+    <section id="tab-app" class="tab-panel hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-7 flex flex-col gap-4">
+        <div class="glass-card rounded-2xl p-5">
+          <div class="flex items-center gap-4 mb-5">
+            <img src="./icon-192.png" alt="SmartPort simgesi" class="w-16 h-16 rounded-2xl border border-sky-400/30 shrink-0" />
+            <div>
+              <h2 class="text-base font-bold text-white">SmartPort IoT</h2>
+              <p class="text-xs text-slate-400">Akıllı Liman Radar &amp; Kontrol Uygulaması</p>
+              <p id="appInstallState" class="text-[11px] text-sky-300 mt-1">Android • iPhone • Bilgisayar • Ücretsiz</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button type="button" data-install="android" class="install-store-btn flex items-center gap-3 px-4 py-3 rounded-xl bg-black hover:bg-slate-900 border border-slate-600 hover:border-emerald-400/60 text-left cursor-pointer transition">
+              <span class="text-2xl" aria-hidden="true">🤖</span>
+              <span>
+                <span class="block text-[10px] text-slate-400 leading-tight">Android için</span>
+                <span class="block text-sm font-bold text-white leading-tight">Uygulamayı İndir</span>
+              </span>
+            </button>
+            <button type="button" data-install="ios" class="install-store-btn flex items-center gap-3 px-4 py-3 rounded-xl bg-black hover:bg-slate-900 border border-slate-600 hover:border-sky-400/60 text-left cursor-pointer transition">
+              <span class="text-2xl" aria-hidden="true">🍎</span>
+              <span>
+                <span class="block text-[10px] text-slate-400 leading-tight">iPhone / iPad için</span>
+                <span class="block text-sm font-bold text-white leading-tight">Uygulamayı İndir</span>
+              </span>
+            </button>
+            <button type="button" data-install="desktop" class="install-store-btn flex items-center gap-3 px-4 py-3 rounded-xl bg-black hover:bg-slate-900 border border-slate-600 hover:border-amber-400/60 text-left cursor-pointer transition">
+              <span class="text-2xl" aria-hidden="true">💻</span>
+              <span>
+                <span class="block text-[10px] text-slate-400 leading-tight">Windows / Mac için</span>
+                <span class="block text-sm font-bold text-white leading-tight">Bilgisayara Kur</span>
+              </span>
+            </button>
+          </div>
+
+          <p class="text-[11px] text-slate-400 mt-4">
+            Google Play ve App Store sürümleri hazırlanıyor. Şimdilik uygulama bu sayfadan doğrudan ve ücretsiz kurulur;
+            kurulduktan sonra ana ekranda kendi simgesiyle, tam ekran açılır.
+          </p>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+          <h2 class="text-sm font-semibold text-white mb-3">Uygulamada Neler Var?</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-700/60"><div class="text-lg mb-1">🔔</div><div class="font-semibold text-white">7 aşamalı anlık bildirim</div><div class="text-slate-400 mt-0.5">Tekne yaklaştıkça her aşama otomatik bildirilir.</div></div>
+            <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-700/60"><div class="text-lg mb-1">🚨</div><div class="font-semibold text-white">Sesli alarm &amp; titreşim</div><div class="text-slate-400 mt-0.5">Sarı bölgede yavaş, kırmızı bölgede hızlı ikaz.</div></div>
+            <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-700/60"><div class="text-lg mb-1">🗺️</div><div class="font-semibold text-white">Liman haritası (A1–Z5)</div><div class="text-slate-400 mt-0.5">130 bağlama yeri, otomatik yer atama.</div></div>
+            <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-700/60"><div class="text-lg mb-1">📴</div><div class="font-semibold text-white">Çevrimdışı çalışma</div><div class="text-slate-400 mt-0.5">Kurulduktan sonra internet olmadan da açılır.</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 flex flex-col gap-4">
+        <div class="glass-card rounded-2xl p-5 flex flex-col items-center text-center">
+          <h2 class="text-sm font-semibold text-white">📷 Telefonla Tara, İndir</h2>
+          <p class="text-[11px] text-slate-400 mt-1">Telefon kamerasıyla QR kodu okut, açılan sayfada <strong class="text-slate-200">4. Uygulamayı İndir</strong> sekmesinden kur.</p>
+          <div id="qrBox" class="bg-white rounded-xl p-2 my-4 min-w-[120px] min-h-[120px] flex items-center justify-center"></div>
+          <p id="appUrlText" class="text-[11px] text-sky-300 break-all"></p>
+          <div class="grid grid-cols-2 gap-2 w-full mt-3">
+            <button id="btnCopyLink" type="button" class="py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 cursor-pointer">🔗 Linki Kopyala</button>
+            <button id="btnShareLink" type="button" class="py-2 rounded-lg text-xs font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-400/30 cursor-pointer">📤 Paylaş</button>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <script>
@@ -378,14 +459,14 @@
       presetOccupied.forEach((id, idx) => {
         slots[id] = { status: 'occupied', boat: `TEKNE-${10 + idx}` };
       });
-      slots['C2'] = { status: 'assigned', boat: 'POSEIDON-3' };
+      slots['C2'] = { status: 'assigned', boat: 'REZERVE-01' };
       return slots;
     }
 
     let state = {
       activeTab: 'radar',
       selectedLetter: 'C',
-      distance: 32,
+      distance: 45,
       temp: 24.5,
       hum: 62,
       ldr: 78,
@@ -393,10 +474,10 @@
       fenerOn: false,
       servoAngle: 0,
       buzzerMuted: false,
-      audioEnabled: false,
+      audioEnabled: localStorage.getItem('smartport_audio_v1') !== 'off',
       incomingBoat: 'POSEIDON-3',
-      entryApproved: true,
-      assignedSlot: 'C2',
+      entryApproved: false,
+      assignedSlot: null,
       dockResult: null,
       slots: createInitialSlots(),
       serialPort: null,
@@ -510,9 +591,9 @@
       }
     }
 
-    async function sendSystemNotification(title, body, tag) {
+    async function sendSystemNotification(title, body, tag, urgent = false) {
       if (!notificationsActive()) return;
-      const options = { body, tag, icon: './icon-192.png', badge: './icon-192.png', renotify: true };
+      const options = { body, tag, icon: './icon-192.png', badge: './icon-192.png', renotify: true, requireInteraction: urgent };
       try {
         if ('serviceWorker' in navigator) {
           const reg = await navigator.serviceWorker.getRegistration();
@@ -550,6 +631,20 @@
     let audioCtx = null;
     let beepTimer = null;
 
+    // Tarayıcılar sesi ancak bir kullanıcı dokunuşundan sonra açar; ilk dokunuşta ses motorunu hazırla.
+    function unlockAudio() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch (e) {}
+    }
+    window.addEventListener('pointerdown', unlockAudio, { once: true });
+    window.addEventListener('keydown', unlockAudio, { once: true });
+
+    function updateAudioButton() {
+      document.getElementById('btnAudioToggle').textContent = state.audioEnabled ? '🔊 Alarm Sesi: Açık' : '🔈 Alarm Sesi: Kapalı';
+    }
+
     function playBeep(freq, durationMs) {
       if (!state.audioEnabled || state.buzzerMuted) return;
       try {
@@ -572,7 +667,7 @@
         clearInterval(beepTimer);
         beepTimer = null;
       }
-      if (!state.audioEnabled || state.buzzerMuted) return;
+      if (!state.audioEnabled || state.buzzerMuted || state.dockResult === 'docked') return;
 
       const zone = zoneOf(state.distance);
       if (zone === 'SARI') {
@@ -681,6 +776,7 @@
         return;
       }
 
+      stopDemo(true);
       state.serialPort = port;
       state.serialWriter = port.writable.getWriter();
       serialManualDisconnect = false;
@@ -746,8 +842,17 @@
       if (lastStepNotifyAt[key] && now - lastStepNotifyAt[key] < STEP_COOLDOWN_MS) return;
       lastStepNotifyAt[key] = now;
       showToast(`Adım ${num}: ${title}`, type);
+      setAutoStatus(`Adım ${num}/7: ${title}`);
       logEvent(type === 'danger' ? 'alarm' : 'step', `Adım ${num}: ${title}${detail ? ` (${detail})` : ''}`);
-      sendSystemNotification(`SmartPort • Adım ${num}/7`, detail ? `${title} — ${detail}` : title, `smartport-step-${num}`);
+      sendSystemNotification(`SmartPort • Adım ${num}/7`, detail ? `${title} — ${detail}` : title, `smartport-step-${num}`, type === 'danger');
+      if (navigator.vibrate) {
+        if (type === 'danger') navigator.vibrate([300, 120, 300, 120, 300]);
+        else if (type === 'warn') navigator.vibrate(200);
+      }
+    }
+
+    function setAutoStatus(text) {
+      document.getElementById('autoStatusText').textContent = text;
     }
 
     function checkStepTransitions(zone) {
@@ -758,7 +863,7 @@
         zone,
         dock: state.dockResult
       };
-      cur.safeReady = zone === 'YESIL' && cur.approached && cur.approved && !!cur.slot;
+      cur.safeReady = zone === 'YESIL' && cur.approached && cur.approved && !!cur.slot && !cur.dock;
       const prev = stepSnapshot;
       stepSnapshot = cur;
       if (!prev) return;
@@ -770,7 +875,7 @@
       if (cur.safeReady && !prev.safeReady) {
         announceStep('4', 4, 'Güvenli uzaklıkta (Yeşil Işık)', `${state.distance} cm`, 'success');
       }
-      if (cur.zone !== prev.zone) {
+      if (cur.zone !== prev.zone && !cur.dock) {
         if (cur.zone === 'SARI') announceStep('5', 5, 'Tekne yaklaşıyor (Sarı Işık - Az Ses)', `${state.distance} cm`, 'warn');
         if (cur.zone === 'KIRMIZI') announceStep('6', 6, 'UYARI: Tehlikeli mesafe! (Kırmızı Işık - Alarm)', `${state.distance} cm`, 'danger');
       }
@@ -1096,6 +1201,7 @@
     }
 
     document.getElementById('simDistance').addEventListener('input', e => {
+      stopDemo();
       state.distance = parseInt(e.target.value, 10);
       renderRadarAndSteps();
       updateBuzzerLoop();
@@ -1103,8 +1209,11 @@
 
     document.getElementById('btnAudioToggle').addEventListener('click', () => {
       state.audioEnabled = !state.audioEnabled;
-      document.getElementById('btnAudioToggle').textContent =
-        `Tarayıcı Buzzer Sesi: ${state.audioEnabled ? 'Açık' : 'Kapalı'}`;
+      try {
+        localStorage.setItem('smartport_audio_v1', state.audioEnabled ? 'on' : 'off');
+      } catch (e) {}
+      unlockAudio();
+      updateAudioButton();
       updateBuzzerLoop();
     });
 
@@ -1119,7 +1228,7 @@
       renderRadarAndSteps();
     });
 
-    document.getElementById('btnApproveEntry').addEventListener('click', () => {
+    function approveEntry(auto = false) {
       state.entryApproved = true;
       const freeEntry = Object.entries(state.slots).find(([, v]) => v.status === 'free');
       if (freeEntry) {
@@ -1131,36 +1240,183 @@
         showToast('Limanda boş yer kalmadı!', 'danger');
         logEvent('alarm', 'Limanda boş bağlama yeri kalmadı');
       }
+      if (auto) {
+        state.servoAngle = 90;
+        sendArduinoCommand('A90');
+      }
       renderAll();
-    });
+    }
 
-    document.getElementById('btnCompleteDock').addEventListener('click', () => {
+    function completeDock() {
       state.dockResult = 'docked';
       if (state.assignedSlot && state.slots[state.assignedSlot]) {
         state.slots[state.assignedSlot] = { status: 'occupied', boat: state.incomingBoat || 'TEKNE' };
         saveSlots();
       }
+      state.servoAngle = 0;
+      sendArduinoCommand('A0');
+      if (!state.buzzerMuted) {
+        state.buzzerMuted = true;
+        sendArduinoCommand('S1');
+      }
+      updateBuzzerLoop();
       renderAll();
-    });
+    }
 
-    document.getElementById('btnEmergencyAction').addEventListener('click', () => {
+    function triggerEmergency() {
       state.dockResult = 'emergency';
       state.servoAngle = 0;
       sendArduinoCommand('A0');
       renderAll();
-    });
+    }
 
-    // Sıfırlama tekneyi 45 cm'ye (uzak) alır; böylece sunumda 1'den 7'ye tüm aşamalar sırayla bildirilir.
-    document.getElementById('btnResetFlow').addEventListener('click', () => {
+    function selectNextBoat() {
+      const select = document.getElementById('registeredSelect');
+      select.selectedIndex = (select.selectedIndex + 1) % select.options.length;
+      document.getElementById('boatNameInput').value = select.value;
+      state.incomingBoat = select.value;
+    }
+
+    function resetFlow(auto = false) {
       state.dockResult = null;
       state.entryApproved = false;
       state.assignedSlot = null;
-      state.distance = 45;
-      document.getElementById('simDistance').value = 45;
+      if (!auto) {
+        state.distance = 45;
+        document.getElementById('simDistance').value = 45;
+      } else {
+        selectNextBoat();
+      }
       Object.keys(lastStepNotifyAt).forEach(k => delete lastStepNotifyAt[k]);
+      if (state.buzzerMuted) {
+        state.buzzerMuted = false;
+        sendArduinoCommand('S0');
+      }
       updateBuzzerLoop();
       renderAll();
-      logEvent('system', 'Giriş & yanaşma akışı sıfırlandı');
+      setAutoStatus(auto ? `Tekne ayrıldı. Sıradaki tekne bekleniyor: ${state.incomingBoat}` : 'Akış sıfırlandı. Tekne bekleniyor…');
+      logEvent('system', auto ? 'Tekne ayrıldı, akış otomatik sıfırlandı' : 'Giriş & yanaşma akışı sıfırlandı');
+    }
+
+    document.getElementById('btnApproveEntry').addEventListener('click', () => approveEntry(false));
+    document.getElementById('btnCompleteDock').addEventListener('click', completeDock);
+    document.getElementById('btnEmergencyAction').addEventListener('click', triggerEmergency);
+    document.getElementById('btnResetFlow').addEventListener('click', () => resetFlow(false));
+
+    // Otomatik akış: mesafe (Arduino veya demo) değiştikçe 2, 3 ve 7. adımlar kendiliğinden tetiklenir.
+    // 7. adım: tekne 5 sn boyunca sabit kalırsa "bağlandı", 6 cm'den yakına gelirse "acil müdahale".
+    // Tekne 40 cm'den uzağa çıkıp 5 sn orada kalırsa akış sıradaki tekne için sıfırlanır.
+    const AUTO_APPROACH_CM = 40;
+    const AUTO_EMERGENCY_CM = 6;
+    const AUTO_DOCK_STABLE_MS = 5000;
+    const AUTO_LEAVE_MS = 5000;
+    let autoApproveTimer = null;
+    let stableRef = { d: state.distance, since: Date.now() };
+    let farSince = null;
+
+    function runAutomation() {
+      const d = state.distance;
+      const now = Date.now();
+      if (Math.abs(d - stableRef.d) >= 2) stableRef = { d, since: now };
+
+      if (d <= AUTO_APPROACH_CM && !state.entryApproved && !state.dockResult && !autoApproveTimer) {
+        const isReg = registeredBoats.includes(state.incomingBoat.trim().toUpperCase());
+        setAutoStatus(isReg ? `${state.incomingBoat} kayıtlı tekne: hızlı onay veriliyor…` : `${state.incomingBoat} yeni tekne: telsiz izni bekleniyor…`);
+        autoApproveTimer = setTimeout(() => {
+          autoApproveTimer = null;
+          if (state.distance <= AUTO_APPROACH_CM && !state.entryApproved && !state.dockResult) approveEntry(true);
+        }, isReg ? 1500 : 3500);
+      }
+
+      if (!state.dockResult && state.entryApproved && d < AUTO_EMERGENCY_CM) {
+        triggerEmergency();
+      } else if (!state.dockResult && state.assignedSlot && d <= 25 && now - stableRef.since >= AUTO_DOCK_STABLE_MS) {
+        completeDock();
+      }
+
+      if (d > AUTO_APPROACH_CM) {
+        if (farSince === null) farSince = now;
+        if ((state.entryApproved || state.dockResult) && now - farSince >= AUTO_LEAVE_MS) resetFlow(true);
+      } else {
+        farSince = null;
+      }
+    }
+    setInterval(runAutomation, 500);
+
+    function setDistance(v) {
+      const prevZone = zoneOf(state.distance);
+      state.distance = v;
+      document.getElementById('simDistance').value = Math.max(5, Math.min(45, v));
+      renderRadarAndSteps();
+      if (zoneOf(v) !== prevZone) updateBuzzerLoop();
+    }
+
+    // Arduino yokken sunum için: tekne 45 cm'den yaklaşır, bağlanır, ayrılır; her 3. turda acil durum senaryosu.
+    const DEMO_TICK_MS = 400;
+    const demo = { timer: null, phase: 'approach', target: 12, hold: 0, afterDock: 0, cycle: 0 };
+
+    function updateDemoButton() {
+      const btn = document.getElementById('btnAutoDemo');
+      const running = !!demo.timer;
+      btn.textContent = running ? '⏹ Otomatik Demoyu Durdur' : '▶ Otomatik Tekne Yanaşma Demosunu Başlat';
+      btn.className = `w-full py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+        running ? 'bg-rose-500 hover:bg-rose-400 text-white' : 'bg-sky-500 hover:bg-sky-400 text-slate-950'
+      }`;
+    }
+
+    function demoTick() {
+      if (demo.phase === 'approach') {
+        if (state.distance > demo.target) setDistance(state.distance - 1);
+        else {
+          demo.phase = 'hold';
+          demo.hold = 0;
+          demo.afterDock = 0;
+        }
+      } else if (demo.phase === 'hold') {
+        demo.hold += DEMO_TICK_MS;
+        if (state.dockResult) demo.afterDock += DEMO_TICK_MS;
+        if (demo.afterDock >= 3500 || demo.hold >= 15000) demo.phase = 'leave';
+      } else if (demo.phase === 'leave') {
+        if (state.distance < 45) setDistance(Math.min(45, state.distance + 2));
+        else {
+          demo.phase = 'wait';
+          demo.hold = 0;
+        }
+      } else if (demo.phase === 'wait') {
+        demo.hold += DEMO_TICK_MS;
+        if (!state.entryApproved && !state.dockResult && demo.hold >= 3000) {
+          demo.cycle++;
+          demo.target = demo.cycle % 3 === 2 ? 5 : 12;
+          demo.phase = 'approach';
+        }
+      }
+    }
+
+    function startDemo() {
+      if (state.serialPort) {
+        showToast('Arduino bağlıyken gerçek sensör verisi kullanılır, demo gerekmez.', 'info');
+        return;
+      }
+      unlockAudio();
+      resetFlow(false);
+      Object.assign(demo, { phase: 'approach', target: 12, hold: 0, afterDock: 0, cycle: 0 });
+      demo.timer = setInterval(demoTick, DEMO_TICK_MS);
+      updateDemoButton();
+      setAutoStatus(`Demo başladı: ${state.incomingBoat} limana yaklaşıyor…`);
+      logEvent('system', 'Otomatik yanaşma demosu başlatıldı');
+    }
+
+    function stopDemo(silent = false) {
+      if (!demo.timer) return;
+      clearInterval(demo.timer);
+      demo.timer = null;
+      updateDemoButton();
+      if (!silent) logEvent('system', 'Otomatik yanaşma demosu durduruldu');
+    }
+
+    document.getElementById('btnAutoDemo').addEventListener('click', () => {
+      if (demo.timer) stopDemo();
+      else startDemo();
     });
 
     document.querySelectorAll('.fener-btn').forEach(btn => {
@@ -1246,16 +1502,20 @@
       document.getElementById('btnInstall').classList.toggle('hidden', isStandalone());
     }
 
-    function openInstallModal() {
+    function currentPlatform() {
+      return isIOS ? 'ios' : (isAndroid ? 'android' : 'desktop');
+    }
+
+    function openInstallModal(platform = currentPlatform()) {
       let steps;
-      if (isIOS) {
+      if (platform === 'ios') {
         steps = [
           'Bu sayfayı <strong class="text-white">Safari</strong> ile açın.',
           'Alt bardaki <strong class="text-white">Paylaş</strong> (kare ve yukarı ok) simgesine dokunun.',
           'Listeden <strong class="text-white">"Ana Ekrana Ekle"</strong> seçeneğine dokunun.',
           'Sağ üstteki <strong class="text-white">"Ekle"</strong> ile onaylayın.'
         ];
-      } else if (isAndroid) {
+      } else if (platform === 'android') {
         steps = [
           'Sayfayı <strong class="text-white">Chrome</strong> ile açın.',
           'Sağ üstteki <strong class="text-white">⋮ menüsüne</strong> dokunun.',
@@ -1269,7 +1529,8 @@
         ];
       }
       const notes = [];
-      if (isIOS) notes.push('iPhone\'da bildirimler yalnızca Ana Ekrana eklenen uygulamada çalışır (iOS 16.4+).');
+      if (platform !== currentPlatform()) notes.push('Bu adımları o cihazda uygulayın. En kolayı: telefon kamerasıyla "4. Uygulamayı İndir" sekmesindeki QR kodu okutun.');
+      if (platform === 'ios') notes.push('iPhone\'da bildirimler yalnızca Ana Ekrana eklenen uygulamada çalışır (iOS 16.4+).');
       notes.push('Telefonda Arduino\'ya doğrudan bağlanılamaz; Simülasyon Modu ve bildirimler tam çalışır.');
       if (location.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(location.hostname)) {
         notes.push('Kurulum için site HTTPS (GitHub Pages) adresinden açılmalıdır.');
@@ -1301,15 +1562,84 @@
       logEvent('system', 'Uygulama cihaza kuruldu');
     });
 
+    async function promptInstall() {
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      if (outcome !== 'accepted') showToast('Kurulum iptal edildi.', 'info');
+    }
+
     document.getElementById('btnInstall').addEventListener('click', async () => {
       if (!deferredInstallPrompt) {
         openInstallModal();
         return;
       }
-      deferredInstallPrompt.prompt();
-      const { outcome } = await deferredInstallPrompt.userChoice;
-      deferredInstallPrompt = null;
-      if (outcome !== 'accepted') showToast('Kurulum iptal edildi.', 'info');
+      await promptInstall();
+    });
+
+    document.querySelectorAll('.install-store-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const target = btn.dataset.install;
+        if (isStandalone()) {
+          showToast('SmartPort zaten uygulama olarak açık.', 'success');
+          return;
+        }
+        if (target === currentPlatform() && deferredInstallPrompt) {
+          await promptInstall();
+          return;
+        }
+        openInstallModal(target);
+      });
+    });
+
+    const APP_URL = 'https://aysegul-drn.github.io/Tekne-Liman-Takip-Sistemi/';
+
+    function appShareUrl() {
+      return location.protocol === 'https:' ? location.origin + location.pathname.replace(/index\.html$/, '') : APP_URL;
+    }
+
+    function renderAppTab() {
+      const url = appShareUrl();
+      document.getElementById('appUrlText').textContent = url;
+      const box = document.getElementById('qrBox');
+      if (typeof qrcode === 'undefined') {
+        box.innerHTML = '<p class="text-[11px] text-slate-500 p-3">QR kod yüklenemedi (internet yok).</p>';
+      } else {
+        const qr = qrcode(0, 'M');
+        qr.addData(url);
+        qr.make();
+        box.innerHTML = qr.createSvgTag(5, 2);
+      }
+      const stateEl = document.getElementById('appInstallState');
+      if (isStandalone()) {
+        stateEl.textContent = '✓ Uygulama bu cihazda kurulu ve açık';
+        stateEl.className = 'text-[11px] text-emerald-300 mt-1';
+      }
+    }
+
+    document.getElementById('btnCopyLink').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(appShareUrl());
+        showToast('Uygulama linki kopyalandı.', 'success');
+      } catch (e) {
+        showToast(appShareUrl(), 'info');
+      }
+    });
+
+    document.getElementById('btnShareLink').addEventListener('click', async () => {
+      const url = appShareUrl();
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'SmartPort IoT', text: 'Akıllı liman takip uygulamasını indir:', url });
+        } catch (e) {}
+      } else {
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast('Paylaşım desteklenmiyor; link kopyalandı.', 'info');
+        } catch (e) {
+          showToast(url, 'info');
+        }
+      }
     });
 
     document.getElementById('btnInstallModalClose').addEventListener('click', closeInstallModal);
@@ -1361,7 +1691,7 @@
     document.getElementById('btnResetSlots').addEventListener('click', () => {
       if (!confirm('Liman haritası varsayılan duruma sıfırlansın mı? Mevcut doluluk bilgileri silinecek.')) return;
       state.slots = createInitialSlots();
-      state.assignedSlot = 'C2';
+      state.assignedSlot = null;
       saveSlots();
       renderAll();
       showToast('Liman haritası varsayılana sıfırlandı.', 'info');
@@ -1384,6 +1714,8 @@
 
     updateNotifyButton();
     updateInstallButton();
+    updateAudioButton();
+    renderAppTab();
     renderEventLog();
     renderAll();
   </script>
