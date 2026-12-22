@@ -1,0 +1,21 @@
+---
+description: SmartPort IoT Web/PWA (Android + iOS + PC) ve 7 asamalibildirim kurallari
+globs: ["proje/**/*", "fazlar/**/*", "*.md"]
+alwaysApply: true
+---
+
+# SmartPort IoT — Cursor Arayüz ve PWA Kuralları
+
+1. **Tek Dosya + PWA Mimarisi:** Arayüz `proje/index.html` + `proje/manifest.json` + `proje/sw.js` + `proje/icon.svg` olarak kalır. Android, iOS ve PC tarayıcısından kurulabilir (PWA). Ek build aracı (npm/vite) ekleme.
+2. **Arduino -> Uygulama 7 Aşamalı Bildirim Akışı:**
+   - Arduino UNO 9600 baud'da her 500 ms'de şu paketi gönderir:
+     `mesafe,sicaklik,nem,isikYuzde,fener(0/1),bolge`
+   - Web paneli bu paketi **Web Serial (PC Chrome/Edge)** veya **Simülasyon** modunda alır; **7 aşamalı bildirim** (`adim 1..7`) geçişlerinde **Notification API** (tarayıcı/telefon bildirimi) + toast + opsiyonel buzzer sesi üretir.
+3. **Arduino Protokolü (Değişmez):**
+   - Gelen: `mesafe,sicaklik,nem,isikYuzde,fener(0/1),bolge`
+   - Giden (`\n` sonlandırmalı): `F1`, `F0`, `FA`, `S1`, `S0`, `A0`–`A90`
+4. **Güvenlik & Tema:**
+   - Koyu deniz teması (`#07111f`, `#0b192c`) korunur.
+   - Tüm tekne isimleri `escapeHtml()` ile temizlenir.
+   - `localStorage` anahtarı `smartport_slots_v1` bozulmaz.
+5. **Token-Verimli Çalışma:** Sadece aktif fazdaki hedef bölüme dokun ve bitince TODO kutularını işaretle.

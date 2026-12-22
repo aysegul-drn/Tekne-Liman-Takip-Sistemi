@@ -29,9 +29,26 @@
       to { transform: rotate(360deg); }
     }
   </style>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0b192c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SmartPort" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
 </head>
 <body class="min-h-screen flex flex-col">
-  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+  <div id="toastContainer" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-auto sm:top-4 z-50 flex flex-col gap-2 sm:max-w-xs sm:w-full pointer-events-none"></div>
+
+  <div id="installModal" class="hidden fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="installModalTitle">
+    <div class="glass-card w-full max-w-sm rounded-2xl p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h2 id="installModalTitle" class="text-sm font-bold text-white">📲 SmartPort'u Uygulama Olarak Kur</h2>
+        <button id="btnInstallModalClose" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm cursor-pointer" aria-label="Kapat">✕</button>
+      </div>
+      <div id="installModalBody" class="text-xs text-slate-300 space-y-2.5"></div>
+    </div>
+  </div>
 
   <header class="border-b border-sky-500/20 bg-[#0b192c]/95 sticky top-0 z-40 backdrop-blur">
     <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -50,6 +67,12 @@
           <span id="connDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
           <span id="connText">Simülasyon Modu</span>
         </span>
+        <button id="btnNotify" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition cursor-pointer">
+          🔔 Bildirimleri Aç
+        </button>
+        <button id="btnInstall" type="button" class="hidden px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/40 transition cursor-pointer">
+          📲 Uygulamayı Kur
+        </button>
         <button id="btnConnectSerial" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition cursor-pointer">
           Arduino Bağlan (USB/COM)
         </button>
@@ -226,6 +249,13 @@
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> Boş</span>
           </div>
         </div>
+        <div class="flex flex-wrap items-center gap-2 mb-4 p-2.5 rounded-xl bg-slate-900/60 border border-slate-700/60">
+          <span class="text-[11px] font-semibold text-slate-400 mr-1">Harita Verisi:</span>
+          <button id="btnExportSlots" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-400/30 cursor-pointer">⬇ JSON Dışa Aktar</button>
+          <button id="btnImportSlots" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-400/30 cursor-pointer">⬆ JSON İçe Aktar</button>
+          <button id="btnResetSlots" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-400/30 cursor-pointer">↺ Varsayılana Sıfırla</button>
+          <input id="importSlotsFile" type="file" accept="application/json,.json" class="hidden" />
+        </div>
         <div id="alphabetBar" class="flex flex-wrap gap-1.5 mb-4"></div>
 
         <h3 id="zoneHeading" class="text-xs font-semibold text-sky-300 mb-2.5">C Bölgesi Bağlama Noktaları (Tıklayarak Durum Değiştir)</h3>
@@ -272,6 +302,17 @@
           <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden">
             <div id="ldrBar" class="h-full bg-amber-400 transition-all duration-300" style="width: 78%;"></div>
           </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-sm font-semibold text-white">Olay &amp; Bildirim Günlüğü</h2>
+              <p class="text-[11px] text-slate-400 mt-0.5">Son 20 kayıt: 7 aşama bildirimleri, alarmlar, gönderilen komutlar</p>
+            </div>
+            <button id="btnClearLog" type="button" class="text-xs text-sky-400 hover:text-sky-300 underline cursor-pointer">Temizle</button>
+          </div>
+          <ul id="eventLogList" class="space-y-1.5 max-h-72 overflow-y-auto pr-1"></ul>
         </div>
       </div>
 
@@ -358,11 +399,28 @@
       serialWriter: null
     };
 
+    const SLOT_STATUSES = ['free', 'occupied', 'assigned'];
+
+    function normalizeSlots(raw) {
+      if (!raw || typeof raw !== 'object') return null;
+      const slots = {};
+      LETTERS.forEach(l => {
+        for (let i = 1; i <= 5; i++) slots[`${l}${i}`] = { status: 'free', boat: '' };
+      });
+      let applied = 0;
+      Object.entries(raw).forEach(([id, v]) => {
+        if (!/^[A-Z][1-5]$/.test(id) || !v || !SLOT_STATUSES.includes(v.status)) return;
+        slots[id] = { status: v.status, boat: v.status === 'free' ? '' : String(v.boat || '').slice(0, 40) };
+        applied++;
+      });
+      return applied ? slots : null;
+    }
+
     try {
       const savedSlots = localStorage.getItem('smartport_slots_v1');
       if (savedSlots) {
-        const parsed = JSON.parse(savedSlots);
-        if (parsed && parsed.A1) state.slots = parsed;
+        const parsed = normalizeSlots(JSON.parse(savedSlots));
+        if (parsed) state.slots = parsed;
       }
     } catch (e) {}
 
@@ -374,6 +432,93 @@
 
     function escapeHtml(str) {
       return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    const LOG_KEY = 'smartport_log_v1';
+    const LOG_LIMIT = 20;
+    const LOG_STYLES = {
+      step: { icon: '🧭', cls: 'border-sky-400/30 bg-sky-500/10 text-sky-100' },
+      alarm: { icon: '🚨', cls: 'border-rose-400/40 bg-rose-500/10 text-rose-100' },
+      command: { icon: '📡', cls: 'border-emerald-400/30 bg-emerald-500/10 text-emerald-100' },
+      system: { icon: '⚙️', cls: 'border-slate-600 bg-slate-800/60 text-slate-200' }
+    };
+    let eventLog = [];
+    try {
+      const savedLog = JSON.parse(localStorage.getItem(LOG_KEY));
+      if (Array.isArray(savedLog)) eventLog = savedLog.slice(0, LOG_LIMIT);
+    } catch (e) {}
+
+    function renderEventLog() {
+      const list = document.getElementById('eventLogList');
+      if (!eventLog.length) {
+        list.innerHTML = '<li class="text-[11px] text-slate-500 px-1">Henüz kayıt yok.</li>';
+        return;
+      }
+      list.innerHTML = eventLog.map(e => {
+        const st = LOG_STYLES[e.type] || LOG_STYLES.system;
+        return `
+          <li class="flex items-start gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] ${st.cls}">
+            <span aria-hidden="true">${st.icon}</span>
+            <span class="flex-1 break-words">${escapeHtml(e.text)}</span>
+            <span class="text-slate-400 tabular-nums whitespace-nowrap">${escapeHtml(e.time)}</span>
+          </li>
+        `;
+      }).join('');
+    }
+
+    function logEvent(type, text) {
+      eventLog.unshift({ time: new Date().toLocaleTimeString('tr-TR'), type, text: String(text) });
+      if (eventLog.length > LOG_LIMIT) eventLog.length = LOG_LIMIT;
+      try {
+        localStorage.setItem(LOG_KEY, JSON.stringify(eventLog));
+      } catch (e) {}
+      renderEventLog();
+    }
+
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isAndroid = /android/i.test(navigator.userAgent);
+    function isStandalone() {
+      return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    }
+
+    const NOTIFY_PREF_KEY = 'smartport_notify_v1';
+    let notifyPref = localStorage.getItem(NOTIFY_PREF_KEY) !== 'off';
+
+    function notificationsActive() {
+      return 'Notification' in window && Notification.permission === 'granted' && notifyPref;
+    }
+
+    function updateNotifyButton() {
+      const btn = document.getElementById('btnNotify');
+      const base = 'px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ';
+      if (!('Notification' in window)) {
+        btn.textContent = '🔕 Bildirim Yok';
+        btn.className = base + 'bg-slate-800 text-slate-400 border-slate-700';
+      } else if (Notification.permission === 'denied') {
+        btn.textContent = '🔕 Bildirim Engelli';
+        btn.className = base + 'bg-slate-800 text-slate-400 border-slate-700';
+      } else if (notificationsActive()) {
+        btn.textContent = '🔔 Bildirimler Açık';
+        btn.className = base + 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border-emerald-400/40';
+      } else {
+        btn.textContent = '🔔 Bildirimleri Aç';
+        btn.className = base + 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600';
+      }
+    }
+
+    async function sendSystemNotification(title, body, tag) {
+      if (!notificationsActive()) return;
+      const options = { body, tag, icon: './icon-192.png', badge: './icon-192.png', renotify: true };
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg) {
+            await reg.showNotification(title, options);
+            return;
+          }
+        }
+        new Notification(title, options);
+      } catch (e) {}
     }
 
     function zoneOf(d) {
@@ -391,8 +536,9 @@
         danger: 'bg-rose-950/95 border-rose-500/60 text-rose-100'
       };
       const el = document.createElement('div');
-      el.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-lg transition-all ${colors[type] || colors.info}`;
+      el.className = `px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-lg transition-all ${colors[type] || colors.info}`;
       el.textContent = msg;
+      while (container.children.length >= 3) container.firstChild.remove();
       container.appendChild(el);
       setTimeout(() => el.remove(), 3500);
     }
@@ -449,13 +595,17 @@
     });
 
     async function sendArduinoCommand(cmd) {
-      if (state.serialWriter) {
-        try {
-          const encoder = new TextEncoder();
-          await state.serialWriter.write(encoder.encode(cmd + '\n'));
-        } catch (e) {
-          showToast('Arduino komut gönderimi başarısız.', 'danger');
-        }
+      if (!state.serialWriter) {
+        logEvent('command', `${cmd} komutu (simülasyon)`);
+        return;
+      }
+      try {
+        const encoder = new TextEncoder();
+        await state.serialWriter.write(encoder.encode(cmd + '\n'));
+        logEvent('command', `${cmd} komutu Arduino'ya gönderildi`);
+      } catch (e) {
+        showToast('Arduino komut gönderimi başarısız.', 'danger');
+        logEvent('alarm', `${cmd} komutu gönderilemedi`);
       }
     }
 
@@ -470,7 +620,6 @@
     }
 
     function handleArduinoLine(line) {
-      // Arduino paketi: mesafe,sicaklik,nem,isikYuzde,fener(0/1),bolge
       const parts = line.trim().split(',');
       if (parts.length < 6) return;
       const d = parseInt(parts[0], 10);
@@ -494,30 +643,55 @@
       if (zoneOf(state.distance) !== prevZone) updateBuzzerLoop();
     }
 
-    document.getElementById('btnConnectSerial').addEventListener('click', async () => {
-      if (!('serial' in navigator)) {
-        showToast('Tarayıcınız Web Serial desteklemiyor (PC Chrome/Edge kullanın). Simülasyon modu aktif.', 'warn');
-        return;
-      }
-      if (state.serialPort) {
-        showToast('Arduino zaten bağlı.', 'info');
-        return;
-      }
+    let serialReader = null;
+    let serialReadableClosed = null;
+    let serialManualDisconnect = false;
+
+    function updateConnectButton(connected) {
+      const btn = document.getElementById('btnConnectSerial');
+      btn.textContent = connected ? '⏏ Bağlantıyı Kes' : 'Arduino Bağlan (USB/COM)';
+      btn.className = `px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+        connected ? 'bg-rose-500 hover:bg-rose-400 text-white' : 'bg-sky-500 hover:bg-sky-400 text-slate-950'
+      }`;
+    }
+
+    // Port ancak okuyucu ve yazıcı kilitleri bırakıldıktan sonra kapatılabilir.
+    async function disconnectSerial() {
+      const port = state.serialPort;
+      const writer = state.serialWriter;
+      if (!port) return;
+      serialManualDisconnect = true;
+      try { if (serialReader) await serialReader.cancel(); } catch (e) {}
+      try { if (serialReadableClosed) await serialReadableClosed; } catch (e) {}
+      try { if (writer) writer.releaseLock(); } catch (e) {}
+      try { await port.close(); } catch (e) {}
+    }
+
+    async function connectSerial() {
+      let port;
       try {
-        const port = await navigator.serial.requestPort();
+        port = await navigator.serial.requestPort();
         await port.open({ baudRate: 9600 });
-        state.serialPort = port;
-        state.serialWriter = port.writable.getWriter();
+      } catch (err) {
+        showToast('Bağlantı iptal edildi veya port açılamadı.', 'warn');
+        return;
+      }
 
-        setConnectionBadge(true);
-        showToast('Arduino UNO bağlantısı kuruldu!', 'success');
+      state.serialPort = port;
+      state.serialWriter = port.writable.getWriter();
+      serialManualDisconnect = false;
+      setConnectionBadge(true);
+      updateConnectButton(true);
+      showToast('Arduino UNO bağlantısı kuruldu!', 'success');
+      logEvent('system', 'Arduino bağlandı (USB, 9600 baud)');
 
-        const decoder = new TextDecoderStream();
-        port.readable.pipeTo(decoder.writable).catch(() => {});
-        const reader = decoder.readable.getReader();
-        let buffer = '';
+      const decoder = new TextDecoderStream();
+      serialReadableClosed = port.readable.pipeTo(decoder.writable).catch(() => {});
+      serialReader = decoder.readable.getReader();
+      let buffer = '';
+      try {
         while (true) {
-          const { value, done } = await reader.read();
+          const { value, done } = await serialReader.read();
           if (done) break;
           buffer += value;
           const lines = buffer.split('\n');
@@ -525,14 +699,82 @@
           lines.forEach(handleArduinoLine);
         }
       } catch (err) {
-        showToast(state.serialPort ? 'Arduino bağlantısı koptu.' : 'Bağlantı iptal edildi veya port açılamadı.', 'warn');
+      } finally {
+        try { serialReader.releaseLock(); } catch (e) {}
       }
+
+      const manual = serialManualDisconnect;
+      if (!manual) {
+        try { await serialReadableClosed; } catch (e) {}
+        try { state.serialWriter.releaseLock(); } catch (e) {}
+        try { await port.close(); } catch (e) {}
+      }
+
       state.serialPort = null;
       state.serialWriter = null;
+      serialReader = null;
+      serialReadableClosed = null;
       setConnectionBadge(false);
+      updateConnectButton(false);
+      showToast(manual ? 'Arduino bağlantısı kesildi. Simülasyon moduna dönüldü.' : 'Arduino bağlantısı koptu!', manual ? 'info' : 'warn');
+      logEvent(manual ? 'system' : 'alarm', manual ? 'Arduino bağlantısı kesildi' : 'Arduino bağlantısı koptu (kablo/port)');
+    }
+
+    document.getElementById('btnConnectSerial').addEventListener('click', async () => {
+      if (state.serialPort) {
+        await disconnectSerial();
+        return;
+      }
+      if (!('serial' in navigator)) {
+        showToast('Tarayıcınız Web Serial desteklemiyor (PC Chrome/Edge kullanın). Simülasyon modu aktif.', 'warn');
+        return;
+      }
+      await connectSerial();
     });
 
-    let lastZoneNotified = '';
+    const STEP_COOLDOWN_MS = 10000;
+    const lastStepNotifyAt = {};
+    let stepSnapshot = null;
+
+    // Aynı aşama 10 sn içinde tekrar bildirilmez (mesafe eşik çevresinde titrerse spam olmasın).
+    function announceStep(key, num, title, detail, type) {
+      const now = Date.now();
+      if (lastStepNotifyAt[key] && now - lastStepNotifyAt[key] < STEP_COOLDOWN_MS) return;
+      lastStepNotifyAt[key] = now;
+      showToast(`Adım ${num}: ${title}`, type);
+      logEvent(type === 'danger' ? 'alarm' : 'step', `Adım ${num}: ${title}${detail ? ` (${detail})` : ''}`);
+      sendSystemNotification(`SmartPort • Adım ${num}/7`, detail ? `${title} — ${detail}` : title, `smartport-step-${num}`);
+    }
+
+    function checkStepTransitions(zone) {
+      const cur = {
+        approached: state.distance <= 40,
+        approved: state.entryApproved,
+        slot: state.assignedSlot,
+        zone,
+        dock: state.dockResult
+      };
+      cur.safeReady = zone === 'YESIL' && cur.approached && cur.approved && !!cur.slot;
+      const prev = stepSnapshot;
+      stepSnapshot = cur;
+      if (!prev) return;
+
+      const boat = state.incomingBoat || 'Tekne';
+      if (cur.approached && !prev.approached) announceStep('1', 1, 'Tekne limana yaklaştı', `${boat}, ${state.distance} cm`, 'info');
+      if (cur.approved && !prev.approved) announceStep('2', 2, 'Giriş izni onaylandı', boat, 'success');
+      if (cur.slot && cur.slot !== prev.slot) announceStep('3', 3, `${cur.slot} bağlama yeri atandı`, boat, 'info');
+      if (cur.safeReady && !prev.safeReady) {
+        announceStep('4', 4, 'Güvenli uzaklıkta (Yeşil Işık)', `${state.distance} cm`, 'success');
+      }
+      if (cur.zone !== prev.zone) {
+        if (cur.zone === 'SARI') announceStep('5', 5, 'Tekne yaklaşıyor (Sarı Işık - Az Ses)', `${state.distance} cm`, 'warn');
+        if (cur.zone === 'KIRMIZI') announceStep('6', 6, 'UYARI: Tehlikeli mesafe! (Kırmızı Işık - Alarm)', `${state.distance} cm`, 'danger');
+      }
+      if (cur.dock && cur.dock !== prev.dock) {
+        if (cur.dock === 'docked') announceStep('7-docked', 7, `Tekne ${state.assignedSlot || ''} noktasına güvenle bağlandı`, boat, 'success');
+        else announceStep('7-emergency', 7, 'ACİL MÜDAHALE! İskele bariyeri kapatıldı', boat, 'danger');
+      }
+    }
 
     function renderRadarAndSteps() {
       const d = state.distance;
@@ -545,12 +787,6 @@
       dot.setAttribute('cy', String(120 - radius));
 
       const zone = zoneOf(d);
-
-      if (zone !== lastZoneNotified) {
-        lastZoneNotified = zone;
-        if (zone === 'SARI') showToast('Tekne yaklaşıyor (Sarı Işık - Az Ses)', 'warn');
-        if (zone === 'KIRMIZI') showToast('UYARI: Tehlikeli Mesafe! (Kırmızı Işık - Alarm)', 'danger');
-      }
 
       const dotColor = zone === 'KIRMIZI' ? '#f43f5e' : (zone === 'SARI' ? '#fbbf24' : '#10b981');
       dot.setAttribute('fill', dotColor);
@@ -626,6 +862,8 @@
           </div>
         `;
       }).join('');
+
+      checkStepTransitions(zone);
     }
 
     function renderMap() {
@@ -699,7 +937,6 @@
         card.addEventListener('click', () => toggleSlotStatus(card.dataset.slot));
       });
 
-      // İskele Kuşbakışı Park Haritası Render
       const L = state.selectedLetter;
       const pierHeading = document.getElementById('pierMapHeading');
       if (pierHeading) pierHeading.textContent = `İskele ${L} Kuşbakışı Park Haritası`;
@@ -745,36 +982,24 @@
                 <stop offset="100%" stop-color="#8b6541" />
               </linearGradient>
             </defs>
-
-            <!-- Deniz Zemini ve Hafif Dalga Çizgileri -->
             <rect x="0" y="0" width="680" height="300" rx="14" fill="url(#seaGrad)" />
             <path d="M120 40 Q180 30 240 40 T360 40" stroke="#38bdf8" stroke-opacity="0.12" fill="none" stroke-width="2" />
             <path d="M400 265 Q460 255 520 265 T640 265" stroke="#38bdf8" stroke-opacity="0.12" fill="none" stroke-width="2" />
-
-            <!-- Sol Kara / Rıhtım Bağlantısı -->
             <rect x="0" y="0" width="110" height="300" fill="#1e293b" />
             <line x1="110" y1="0" x2="110" y2="300" stroke="#475569" stroke-width="4" />
             <rect x="18" y="34" width="70" height="72" rx="6" fill="#334155" stroke="#64748b" stroke-opacity="0.4" />
             <rect x="18" y="194" width="70" height="72" rx="6" fill="#334155" stroke="#64748b" stroke-opacity="0.4" />
             <text x="53" y="154" text-anchor="middle" fill="#cbd5e1" font-size="13" font-weight="700">RIHTIM</text>
-
-            <!-- Ana Ahşap İskele -->
             <rect x="110" y="136" width="465" height="28" rx="4" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1.5" />
             <text x="615" y="157" text-anchor="middle" fill="#38bdf8" font-size="24" font-weight="800">${L}</text>
             <text x="615" y="176" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="600">İSKELESİ</text>
-
-            <!-- Üst Bölme Parmak İskeleler (1, 2, 3) -->
             <rect x="150" y="42" width="10" height="96" rx="2" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1" />
             <rect x="275" y="42" width="10" height="96" rx="2" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1" />
             <rect x="400" y="42" width="10" height="96" rx="2" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1" />
             <rect x="525" y="42" width="10" height="96" rx="2" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1" />
-
-            <!-- Alt Bölme Parmak İskeleler (4, 5) -->
             <rect x="212" y="162" width="10" height="96" rx="2" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1" />
             <rect x="337" y="162" width="10" height="96" rx="2" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1" />
             <rect x="462" y="162" width="10" height="96" rx="2" fill="url(#woodPier)" stroke="#5c4028" stroke-width="1" />
-
-            <!-- Park Yerleri (Üst: 1, 2, 3 | Alt: 4, 5) -->
             ${renderBoatSvg(`${L}1`, 192, 44, true)}
             ${renderBoatSvg(`${L}2`, 317, 44, true)}
             ${renderBoatSvg(`${L}3`, 442, 44, true)}
@@ -898,9 +1123,9 @@
         state.assignedSlot = slotId;
         state.slots[slotId] = { status: 'assigned', boat: state.incomingBoat || 'TEKNE' };
         saveSlots();
-        showToast(`${state.incomingBoat} onaylandı ve ${slotId} noktasına atandı!`, 'success');
       } else {
         showToast('Limanda boş yer kalmadı!', 'danger');
+        logEvent('alarm', 'Limanda boş bağlama yeri kalmadı');
       }
       renderAll();
     });
@@ -911,7 +1136,6 @@
         state.slots[state.assignedSlot] = { status: 'occupied', boat: state.incomingBoat || 'TEKNE' };
         saveSlots();
       }
-      showToast(`Tekne ${state.assignedSlot} noktasına güvenle bağlandı.`, 'success');
       renderAll();
     });
 
@@ -919,16 +1143,20 @@
       state.dockResult = 'emergency';
       state.servoAngle = 0;
       sendArduinoCommand('A0');
-      showToast('ACİL MÜDAHALE: İskele bariyeri kapatıldı!', 'danger');
       renderAll();
     });
 
+    // Sıfırlama tekneyi 45 cm'ye (uzak) alır; böylece sunumda 1'den 7'ye tüm aşamalar sırayla bildirilir.
     document.getElementById('btnResetFlow').addEventListener('click', () => {
       state.dockResult = null;
-      state.distance = 35;
-      document.getElementById('simDistance').value = 35;
+      state.entryApproved = false;
+      state.assignedSlot = null;
+      state.distance = 45;
+      document.getElementById('simDistance').value = 45;
+      Object.keys(lastStepNotifyAt).forEach(k => delete lastStepNotifyAt[k]);
       updateBuzzerLoop();
       renderAll();
+      logEvent('system', 'Giriş & yanaşma akışı sıfırlandı');
     });
 
     document.querySelectorAll('.fener-btn').forEach(btn => {
@@ -976,7 +1204,191 @@
       renderSensors();
     });
 
+    document.getElementById('btnNotify').addEventListener('click', async () => {
+      if (!('Notification' in window)) {
+        if (isIOS && !isStandalone()) {
+          showToast("iPhone'da bildirimler için önce uygulamayı Ana Ekrana ekleyin (iOS 16.4+).", 'warn');
+          openInstallModal();
+        } else {
+          showToast('Bu tarayıcı bildirimleri desteklemiyor.', 'warn');
+        }
+        return;
+      }
+      if (Notification.permission === 'denied') {
+        showToast('Bildirimler engellenmiş. Adres çubuğundaki site ayarlarından izin verin.', 'warn');
+        return;
+      }
+      if (Notification.permission === 'default') {
+        const permission = await Notification.requestPermission();
+        notifyPref = permission === 'granted';
+      } else {
+        notifyPref = !notifyPref;
+      }
+      try {
+        localStorage.setItem(NOTIFY_PREF_KEY, notifyPref ? 'on' : 'off');
+      } catch (e) {}
+      updateNotifyButton();
+      if (notificationsActive()) {
+        logEvent('system', 'Bildirimler açıldı');
+        sendSystemNotification('SmartPort IoT', 'Bildirimler açık. 7 aşamalı yanaşma akışı burada bildirilecek.', 'smartport-test');
+      } else if (Notification.permission === 'granted') {
+        logEvent('system', 'Bildirimler kapatıldı');
+      }
+    });
+
+    let deferredInstallPrompt = null;
+
+    function updateInstallButton() {
+      document.getElementById('btnInstall').classList.toggle('hidden', isStandalone());
+    }
+
+    function openInstallModal() {
+      let steps;
+      if (isIOS) {
+        steps = [
+          'Bu sayfayı <strong class="text-white">Safari</strong> ile açın.',
+          'Alt bardaki <strong class="text-white">Paylaş</strong> (kare ve yukarı ok) simgesine dokunun.',
+          'Listeden <strong class="text-white">"Ana Ekrana Ekle"</strong> seçeneğine dokunun.',
+          'Sağ üstteki <strong class="text-white">"Ekle"</strong> ile onaylayın.'
+        ];
+      } else if (isAndroid) {
+        steps = [
+          'Sayfayı <strong class="text-white">Chrome</strong> ile açın.',
+          'Sağ üstteki <strong class="text-white">⋮ menüsüne</strong> dokunun.',
+          '<strong class="text-white">"Uygulamayı yükle"</strong> veya <strong class="text-white">"Ana ekrana ekle"</strong> seçeneğine dokunun.'
+        ];
+      } else {
+        steps = [
+          'Sayfayı <strong class="text-white">Chrome</strong> veya <strong class="text-white">Edge</strong> ile açın.',
+          'Adres çubuğunun sağındaki <strong class="text-white">kur (⊕)</strong> simgesine tıklayın.',
+          'Ya da menüden <strong class="text-white">"Uygulamayı yükle"</strong> seçeneğini kullanın.'
+        ];
+      }
+      const notes = [];
+      if (isIOS) notes.push('iPhone\'da bildirimler yalnızca Ana Ekrana eklenen uygulamada çalışır (iOS 16.4+).');
+      notes.push('Telefonda Arduino\'ya doğrudan bağlanılamaz; Simülasyon Modu ve bildirimler tam çalışır.');
+      if (location.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(location.hostname)) {
+        notes.push('Kurulum için site HTTPS (GitHub Pages) adresinden açılmalıdır.');
+      }
+
+      document.getElementById('installModalBody').innerHTML = `
+        <ol class="list-decimal pl-5 space-y-1.5">${steps.map(s => `<li>${s}</li>`).join('')}</ol>
+        <div class="pt-2 border-t border-slate-700/60 space-y-1 text-[11px] text-slate-400">
+          ${notes.map(n => `<p>ℹ️ ${escapeHtml(n)}</p>`).join('')}
+        </div>
+      `;
+      document.getElementById('installModal').classList.remove('hidden');
+    }
+
+    function closeInstallModal() {
+      document.getElementById('installModal').classList.add('hidden');
+    }
+
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      updateInstallButton();
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      updateInstallButton();
+      showToast('SmartPort uygulama olarak kuruldu!', 'success');
+      logEvent('system', 'Uygulama cihaza kuruldu');
+    });
+
+    document.getElementById('btnInstall').addEventListener('click', async () => {
+      if (!deferredInstallPrompt) {
+        openInstallModal();
+        return;
+      }
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      if (outcome !== 'accepted') showToast('Kurulum iptal edildi.', 'info');
+    });
+
+    document.getElementById('btnInstallModalClose').addEventListener('click', closeInstallModal);
+    document.getElementById('installModal').addEventListener('click', e => {
+      if (e.target.id === 'installModal') closeInstallModal();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeInstallModal();
+    });
+
+    document.getElementById('btnExportSlots').addEventListener('click', () => {
+      const data = { app: 'SmartPort IoT', version: 1, exportedAt: new Date().toISOString(), slots: state.slots };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `smartport-liman-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Liman haritası JSON olarak indirildi.', 'success');
+      logEvent('system', 'Liman haritası yedeği dışa aktarıldı');
+    });
+
+    document.getElementById('btnImportSlots').addEventListener('click', () => {
+      document.getElementById('importSlotsFile').click();
+    });
+
+    document.getElementById('importSlotsFile').addEventListener('change', async e => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        const slots = normalizeSlots(data && data.slots ? data.slots : data);
+        if (!slots) throw new Error('invalid');
+        state.slots = slots;
+        if (state.assignedSlot && state.slots[state.assignedSlot].status !== 'assigned') state.assignedSlot = null;
+        saveSlots();
+        renderAll();
+        showToast('Liman haritası yedekten geri yüklendi.', 'success');
+        logEvent('system', `Liman haritası içe aktarıldı (${file.name})`);
+      } catch (err) {
+        showToast('Geçersiz yedek dosyası. SmartPort JSON yedeği seçin.', 'danger');
+      }
+    });
+
+    document.getElementById('btnResetSlots').addEventListener('click', () => {
+      if (!confirm('Liman haritası varsayılan duruma sıfırlansın mı? Mevcut doluluk bilgileri silinecek.')) return;
+      state.slots = createInitialSlots();
+      state.assignedSlot = 'C2';
+      saveSlots();
+      renderAll();
+      showToast('Liman haritası varsayılana sıfırlandı.', 'info');
+      logEvent('system', 'Liman haritası varsayılana sıfırlandı');
+    });
+
+    document.getElementById('btnClearLog').addEventListener('click', () => {
+      eventLog = [];
+      try {
+        localStorage.removeItem(LOG_KEY);
+      } catch (e) {}
+      renderEventLog();
+    });
+
+    if ('serial' in navigator) {
+      navigator.serial.addEventListener('disconnect', e => {
+        if (state.serialPort && e.target === state.serialPort) showToast('Arduino USB kablosu çıkarıldı.', 'warn');
+      });
+    }
+
+    updateNotifyButton();
+    updateInstallButton();
+    renderEventLog();
     renderAll();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
   </script>
 </body>
 </html>
